@@ -357,36 +357,6 @@
   border-color: #ddd6fe;
 }
 
-.scheduled-priority-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.18rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  background: #f8fafc;
-  color: #64748b;
-  border: 1px solid #dde6f0;
-}
-
-.scheduled-priority-pill.priority-alta {
-  background: #ffe4e6;
-  color: #be123c;
-  border-color: #fecdd3;
-}
-
-.scheduled-priority-pill.priority-media {
-  background: #fff4d6;
-  color: #9a6700;
-  border-color: #fde68a;
-}
-
-.scheduled-priority-pill.priority-baja {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border-color: #bfdbfe;
-}
-
 .scheduled-card-title {
   color: #172033;
   font-size: 0.95rem;
@@ -412,20 +382,11 @@
   line-height: 1.45;
 }
 
-.scheduled-card-sep {
-  color: #94a3b8;
-}
-
 .scheduled-card p,
 .scheduled-card small {
   margin: 0;
   color: #64748b;
   line-height: 1.55;
-}
-
-.scheduled-link {
-  min-height: 2.5rem;
-  padding: 0.7rem 1rem;
 }
 
 .hero-finance p,

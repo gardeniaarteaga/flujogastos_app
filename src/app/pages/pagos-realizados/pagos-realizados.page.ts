@@ -256,7 +256,6 @@ export class PagosRealizadosPage implements OnInit {
     return this.isCurrentRouteIn([
       '/transacciones/listado',
       '/resumen/detalle-transacciones',
-      '/resumen/notificaciones',
       '/reportes/pagos-realizados',
     ]);
   }

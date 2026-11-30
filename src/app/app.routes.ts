@@ -18,10 +18,6 @@ const loadListadoTransaccionesPage = () =>
   import('./pages/listado-transacciones/listado-transacciones.page').then(
     (module) => module.ListadoTransaccionesPage,
   );
-const loadResumenNotificacionesPage = () =>
-  import('./pages/resumen-notificaciones/resumen-notificaciones.page').then(
-    (module) => module.ResumenNotificacionesPage,
-  );
 const loadEstadoCuentaPage = () =>
   import('./pages/estado-cuenta/estado-cuenta.page').then((module) => module.EstadoCuentaPage);
 const loadCategoriasPage = () =>
@@ -85,10 +81,6 @@ export const routes: Routes = [
     path: 'resumen/detalle-transacciones',
     loadComponent: loadListadoTransaccionesPage,
     data: { viewMode: 'detalle' },
-  },
-  {
-    path: 'resumen/notificaciones',
-    loadComponent: loadResumenNotificacionesPage,
   },
   {
     path: 'resumen/estado-cuenta',

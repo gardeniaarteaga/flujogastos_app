@@ -11,7 +11,6 @@ import {
   CatalogosTransaccionService,
 } from '../../shared/services/catalogos-transaccion.service';
 import {
-  ConfiguracionNotificacionPago,
   NotificacionesService,
   RecordatorioCuota,
 } from '../../shared/services/notificaciones.service';
@@ -47,20 +46,6 @@ interface FormaPagoMembresia {
   aplica_membresia: boolean | null;
   mes_pago_membresia: number | null;
   estado: boolean;
-}
-
-interface ScheduledNotificationView {
-  id_notificacion_programada: number;
-  descripcion: string;
-  prioridad: string;
-  vigenciaLabel: string;
-  frecuenciaLabel: string;
-  quincenaLabel: string;
-  periodicidadNombre: string;
-  nextDateLabel: string;
-  relativeLabel: string;
-  statusLabel: string;
-  tone: DashboardTone;
 }
 
 interface ParticipanteDetalleListado {
@@ -347,9 +332,6 @@ export class Dashboard implements OnInit {
     month: '2-digit',
     year: 'numeric',
   });
-  private readonly relativeDayFormatter = new Intl.RelativeTimeFormat('es', {
-    numeric: 'auto',
-  });
   private readonly chartColors = ['#2563eb', '#f97316', '#e11d48', '#0f766e', '#8b5cf6'];
   private readonly quickAccessCatalog: QuickAccessItem[] = [
     {
@@ -380,7 +362,6 @@ export class Dashboard implements OnInit {
 
   loading = false;
   errorMessage = '';
-  scheduledNotificationsError = '';
   recordatoriosCuotasError = '';
   sidebarCollapsed = false;
   transactionsOpen = true;
@@ -407,12 +388,9 @@ export class Dashboard implements OnInit {
     { value: 'second', label: '16 - fin de mes' },
   ];
   analytics = this.createEmptyAnalytics();
-  scheduledNotificationsDaysWindow = 10;
   recordatoriosCuotasDaysWindow = 10;
-  private configuracionesPago: ConfiguracionNotificacionPago[] = [];
   private recordatoriosCuotasRaw: RecordatorioCuota[] = [];
   private recordatoriosMembresiaView: RecordatorioListItem[] = [];
-  scheduledNotifications: ScheduledNotificationView[] = [];
   recordatoriosCuotas: RecordatorioListItem[] = [];
   transactions: TransaccionListado[] = [];
   dashboardTransactionsModalOpen = false;
@@ -440,7 +418,6 @@ export class Dashboard implements OnInit {
     return this.isCurrentRouteIn([
       '/transacciones/listado',
       '/resumen/detalle-transacciones',
-      '/resumen/notificaciones',
       '/reportes/pagos-realizados',
       '/resumen/estado-cuenta',
     ]);
@@ -477,14 +454,13 @@ export class Dashboard implements OnInit {
   async loadDashboard(): Promise<void> {
     this.loading = true;
     this.errorMessage = '';
-    this.scheduledNotificationsError = '';
     this.recordatoriosCuotasError = '';
 
     try {
       const resolvedUserId = await this.catalogosService.syncCurrentUserId();
       this.currentUserId = resolvedUserId > 0 ? resolvedUserId : this.currentUserId;
 
-      const [transacciones, programadas, recordatoriosCuotas, formasPago] = await Promise.all([
+      const [transacciones, recordatoriosCuotas, formasPago] = await Promise.all([
         firstValueFrom(
           this.http
             .get<TransaccionListado[]>(this.apiUrl, {
@@ -492,11 +468,6 @@ export class Dashboard implements OnInit {
             })
             .pipe(timeout(this.timeoutMs)),
         ),
-        this.notificacionesService.loadConfiguracionesPago().catch(() => {
-          this.scheduledNotificationsError =
-            'No se pudieron cargar las notificaciones programadas del usuario actual.';
-          return [];
-        }),
         this.notificacionesService.loadRecordatoriosCuotas().catch(() => {
           this.recordatoriosCuotasError =
             'No se pudieron cargar los recordatorios de pago de las transacciones.';
@@ -514,8 +485,6 @@ export class Dashboard implements OnInit {
       this.transactions = this.filterVisibleTransactions(Array.isArray(transacciones) ? transacciones : []);
       this.availableYears = this.buildAvailableYears(this.transactions);
       this.refreshDashboardSummary();
-      this.configuracionesPago = Array.isArray(programadas) ? programadas : [];
-      this.scheduledNotifications = this.buildScheduledNotifications(this.configuracionesPago);
       this.recordatoriosCuotasRaw = Array.isArray(recordatoriosCuotas) ? recordatoriosCuotas : [];
       this.recordatoriosMembresiaView = this.buildRecordatoriosMembresiaView(
         Array.isArray(formasPago) ? formasPago : [],
@@ -529,10 +498,8 @@ export class Dashboard implements OnInit {
       this.availableYears = this.buildAvailableYears([]);
       this.analytics = this.createEmptyAnalytics();
       this.prepareDashboardTransactionsModalData();
-      this.configuracionesPago = [];
       this.recordatoriosCuotasRaw = [];
       this.recordatoriosMembresiaView = [];
-      this.scheduledNotifications = [];
       this.recordatoriosCuotas = [];
       this.errorMessage =
         'No se pudo construir la reporteria financiera con la informacion disponible.';
@@ -592,10 +559,6 @@ export class Dashboard implements OnInit {
     return this.fullDateFormatter.format(date);
   }
 
-  formatScheduledDateLabel(configuracion: ScheduledNotificationView): string {
-    return `${configuracion.nextDateLabel} | ${configuracion.relativeLabel}`;
-  }
-
   onSelectedMonthChange(value: string): void {
     const nextMonth = Number(value);
 
@@ -642,17 +605,6 @@ export class Dashboard implements OnInit {
 
     this.selectedYear = nextYear;
     this.refreshDashboardSummary();
-  }
-
-  onScheduledNotificationsDaysWindowChange(value: string): void {
-    const nextDays = Number(value);
-
-    if (!Number.isInteger(nextDays) || nextDays < 1) {
-      return;
-    }
-
-    this.scheduledNotificationsDaysWindow = nextDays;
-    this.scheduledNotifications = this.buildScheduledNotifications(this.configuracionesPago);
   }
 
   onRecordatoriosCuotasDaysWindowChange(value: string): void {
@@ -2148,66 +2100,6 @@ export class Dashboard implements OnInit {
       });
   }
 
-  private buildScheduledNotifications(
-    configuraciones: ConfiguracionNotificacionPago[],
-  ): ScheduledNotificationView[] {
-    const today = this.getToday();
-    const daysWindow = this.scheduledNotificationsDaysWindow;
-
-    return configuraciones
-      .flatMap((configuracion) => {
-        const nextDate = this.resolveScheduledNotificationDate(configuracion);
-        const lastDate = this.resolveLastScheduledDate(configuracion);
-        const status = this.resolveScheduledStatus(configuracion, nextDate);
-
-        if (!nextDate && !lastDate && status.tone === 'neutral' && status.label !== 'Pendiente de inicio') {
-          return [];
-        }
-
-        const daysToNext = nextDate ? this.calculateScheduledDiffInDays(nextDate, today) : null;
-        const daysFromLast = lastDate ? this.calculateScheduledDiffInDays(lastDate, today) : null;
-
-        const isUpcoming = daysToNext !== null && daysToNext >= 0 && daysToNext <= daysWindow;
-        const isOverdue = !isUpcoming && daysFromLast !== null && daysFromLast < 0;
-
-        if (!isUpcoming && !isOverdue) {
-          return [];
-        }
-
-        const effectiveStatus = isOverdue
-          ? { label: 'Vencida', tone: 'danger' as DashboardTone }
-          : status;
-
-        const diffInDays = isUpcoming ? daysToNext : daysFromLast;
-        const displayDate = isUpcoming ? nextDate : lastDate;
-
-        return [{
-          id_notificacion_programada: configuracion.id_notificacion_programada,
-          descripcion: configuracion.descripcion,
-          prioridad: this.getNotificationPriorityLabel(configuracion.prioridad),
-          vigenciaLabel: `${this.formatFullDate(configuracion.fecha_inicio)} al ${this.formatFullDate(configuracion.fecha_fin)}`,
-          frecuenciaLabel: this.getScheduledFrequencyLabel(configuracion),
-          quincenaLabel: this.getScheduledQuincenaLabel(configuracion, displayDate),
-          periodicidadNombre:
-            configuracion.periodicidad?.nombre_periodicidad || 'Sin periodicidad',
-          nextDateLabel: displayDate ? this.fullDateFormatter.format(displayDate) : 'Sin proxima fecha',
-          relativeLabel:
-            diffInDays === null
-              ? effectiveStatus.label
-              : this.relativeDayFormatter.format(diffInDays, 'day'),
-          statusLabel: effectiveStatus.label,
-          tone: effectiveStatus.tone,
-        }];
-      })
-      .sort((a, b) => {
-        const toneRank = { danger: 0, warning: 1, info: 2, good: 3, neutral: 4, membresia: 5 };
-        return (
-          (toneRank[a.tone] ?? 5) - (toneRank[b.tone] ?? 5) ||
-          a.nextDateLabel.localeCompare(b.nextDateLabel)
-        );
-      });
-  }
-
   private buildHealthScore(
     expenseRatio: number | null,
     savingsRate: number | null,
@@ -2295,316 +2187,13 @@ export class Dashboard implements OnInit {
     return latestDate ? this.fullDateFormatter.format(latestDate) : 'Sin fecha definida';
   }
 
-  private resolveScheduledStatus(
-    configuracion: ConfiguracionNotificacionPago,
-    nextDate: Date | null,
-  ): { label: string; tone: DashboardTone } {
-    if (!configuracion.estado) {
-      return { label: 'Inactiva', tone: 'neutral' };
-    }
-
-    const startDate = this.parseDateOnly(configuracion.fecha_inicio);
-    const endDate = this.parseDateOnly(configuracion.fecha_fin);
-
-    if (!startDate || !endDate || endDate.getTime() < startDate.getTime()) {
-      return { label: 'Fechas invalidas', tone: 'danger' };
-    }
-
-    const today = this.getToday();
-
-    if (today.getTime() < startDate.getTime()) {
-      return { label: 'Pendiente de inicio', tone: 'info' };
-    }
-
-    if (!nextDate || today.getTime() > endDate.getTime()) {
-      return { label: 'Fuera de vigencia', tone: 'neutral' };
-    }
-
-    const diffInDays = this.calculateScheduledDiffInDays(nextDate, today);
-
-    if (diffInDays === 0) {
-      return { label: 'Vence hoy', tone: 'danger' };
-    }
-
-    if (diffInDays === 1) {
-      return { label: 'Vence manana', tone: 'danger' };
-    }
-
-    if (diffInDays <= 7) {
-      return { label: 'Proximo recordatorio', tone: 'warning' };
-    }
-
-    return {
-      label: 'Vigente',
-      tone: configuracion.prioridad === 'alta' ? 'warning' : 'good',
-    };
-  }
-
-  private resolveScheduledNotificationDate(
-    configuracion: ConfiguracionNotificacionPago,
-  ): Date | null {
-    if (!configuracion.estado) {
-      return null;
-    }
-
-    const startDate = this.parseDateOnly(configuracion.fecha_inicio);
-    const endDate = this.parseDateOnly(configuracion.fecha_fin);
-
-    if (!startDate || !endDate || endDate.getTime() < startDate.getTime()) {
-      return null;
-    }
-
-    const today = this.getToday();
-    if (today.getTime() > endDate.getTime()) {
-      return null;
-    }
-
-    const referenceDate = today.getTime() < startDate.getTime() ? startDate : today;
-    const day = configuracion.dia_pago_programado;
-
-    if (!Number.isInteger(day) || day < 1 || day > 31) {
-      return null;
-    }
-
-    const periodicidadCode = this.resolvePeriodicidadCode(configuracion);
-
-    let nextDate: Date | null;
-    switch (periodicidadCode) {
-      case 'fecha-especifica':
-        nextDate = startDate.getTime() >= referenceDate.getTime() ? startDate : null;
-        break;
-      case 'quincenal':
-        nextDate = this.buildQuincenalOccurrence(referenceDate);
-        break;
-      case 'anual':
-        nextDate = this.buildNextYearlyOccurrence(referenceDate, startDate.getMonth(), day);
-        break;
-      default:
-        nextDate = this.buildNextMonthlyOccurrence(referenceDate, day);
-        break;
-    }
-
-    return nextDate && nextDate.getTime() <= endDate.getTime() ? nextDate : null;
-  }
-
-  private resolveLastScheduledDate(
-    configuracion: ConfiguracionNotificacionPago,
-  ): Date | null {
-    if (!configuracion.estado) {
-      return null;
-    }
-
-    const startDate = this.parseDateOnly(configuracion.fecha_inicio);
-    const endDate = this.parseDateOnly(configuracion.fecha_fin);
-
-    if (!startDate || !endDate || endDate.getTime() < startDate.getTime()) {
-      return null;
-    }
-
-    const today = this.getToday();
-    const day = configuracion.dia_pago_programado;
-
-    if (!Number.isInteger(day) || day < 1 || day > 31) {
-      return null;
-    }
-
-    const periodicidadCode = this.resolvePeriodicidadCode(configuracion);
-
-    let lastDate: Date | null;
-    switch (periodicidadCode) {
-      case 'fecha-especifica':
-        lastDate = startDate.getTime() <= today.getTime() ? startDate : null;
-        break;
-      case 'quincenal':
-        lastDate = this.buildLastQuincenalOccurrence(today);
-        break;
-      case 'anual':
-        lastDate = this.buildLastYearlyOccurrence(today, startDate.getMonth(), day);
-        break;
-      default:
-        lastDate = this.buildLastMonthlyOccurrence(today, day);
-        break;
-    }
-
-    if (!lastDate) {
-      return null;
-    }
-
-    if (lastDate.getTime() < startDate.getTime() || lastDate.getTime() > endDate.getTime()) {
-      return null;
-    }
-
-    return lastDate;
-  }
-
-  private buildLastMonthlyOccurrence(today: Date, day: number): Date {
-    const currentMonthDate = this.createDateWithPreferredDay(
-      today.getFullYear(),
-      today.getMonth(),
-      day,
-    );
-
-    if (currentMonthDate.getTime() <= today.getTime()) {
-      return currentMonthDate;
-    }
-
-    return this.createDateWithPreferredDay(
-      today.getFullYear(),
-      today.getMonth() - 1,
-      day,
-    );
-  }
-
-  private buildLastYearlyOccurrence(today: Date, month: number, day: number): Date {
-    const currentYearDate = this.createDateWithPreferredDay(
-      today.getFullYear(),
-      month,
-      day,
-    );
-
-    if (currentYearDate.getTime() <= today.getTime()) {
-      return currentYearDate;
-    }
-
-    return this.createDateWithPreferredDay(today.getFullYear() - 1, month, day);
-  }
-
-  private buildLastQuincenalOccurrence(today: Date): Date {
-    const year = today.getFullYear();
-    const month = today.getMonth();
-    const firstCut = new Date(year, month, 15);
-    const secondCut = this.getEndOfMonthDate(year, month);
-
-    if (secondCut.getTime() <= today.getTime()) {
-      return secondCut;
-    }
-
-    if (firstCut.getTime() <= today.getTime()) {
-      return firstCut;
-    }
-
-    return this.getEndOfMonthDate(year, month - 1);
-  }
-
-  private getScheduledFrequencyLabel(configuracion: ConfiguracionNotificacionPago): string {
-    switch (this.resolvePeriodicidadCode(configuracion)) {
-      case 'quincenal':
-        return 'Cada 15 y 30';
-      case 'anual':
-        return 'Cada ano';
-      case 'fecha-especifica':
-        return 'Fecha especifica';
-      default:
-        return 'Cada mes';
-    }
-  }
-
-  private getScheduledQuincenaLabel(
-    configuracion: ConfiguracionNotificacionPago,
-    nextDate: Date | null,
-  ): string {
-    if (this.resolvePeriodicidadCode(configuracion) === 'quincenal') {
-      return nextDate ? this.getQuincenaLabelFromDay(nextDate.getDate()) : 'Primera y segunda quincena';
-    }
-
-    if (nextDate) {
-      return this.getQuincenaLabelFromDay(nextDate.getDate());
-    }
-
-    const day = Number(configuracion.dia_pago_programado);
-    return Number.isInteger(day) && day >= 1 && day <= 31
-      ? this.getQuincenaLabelFromDay(day)
-      : 'Sin quincena definida';
-  }
-
-  private resolvePeriodicidadCode(configuracion: ConfiguracionNotificacionPago): string {
-    const code = this.normalizeText(configuracion.periodicidad?.codigo || '');
-
-    if (code) {
-      return code;
-    }
-
-    return configuracion.id_periodicidad === 4 ? 'quincenal' : '';
-  }
-
-  private buildNextMonthlyOccurrence(referenceDate: Date, day: number): Date {
-    const currentMonthDate = this.createDateWithPreferredDay(
-      referenceDate.getFullYear(),
-      referenceDate.getMonth(),
-      day,
-    );
-
-    if (currentMonthDate.getTime() >= referenceDate.getTime()) {
-      return currentMonthDate;
-    }
-
-    return this.createDateWithPreferredDay(
-      referenceDate.getFullYear(),
-      referenceDate.getMonth() + 1,
-      day,
-    );
-  }
-
-  private buildNextYearlyOccurrence(referenceDate: Date, month: number, day: number): Date {
-    const currentYearDate = this.createDateWithPreferredDay(
-      referenceDate.getFullYear(),
-      month,
-      day,
-    );
-
-    if (currentYearDate.getTime() >= referenceDate.getTime()) {
-      return currentYearDate;
-    }
-
-    return this.createDateWithPreferredDay(referenceDate.getFullYear() + 1, month, day);
-  }
-
-  private buildQuincenalOccurrence(referenceDate: Date): Date {
-    const year = referenceDate.getFullYear();
-    const month = referenceDate.getMonth();
-    const firstCut = new Date(year, month, 15);
-    const secondCut = this.getEndOfMonthDate(year, month);
-
-    if (firstCut.getTime() >= referenceDate.getTime()) {
-      return firstCut;
-    }
-
-    if (secondCut.getTime() >= referenceDate.getTime()) {
-      return secondCut;
-    }
-
-    return new Date(year, month + 1, 15);
-  }
-
-  private createDateWithPreferredDay(year: number, month: number, day: number): Date {
-    const lastDay = this.getEndOfMonthDate(year, month).getDate();
-    return new Date(year, month, Math.min(day, lastDay));
-  }
-
   private getEndOfMonthDate(year: number, month: number): Date {
     return new Date(year, month + 1, 0);
-  }
-
-  private getQuincenaLabelFromDay(day: number): string {
-    return day >= 15 ? 'Primera quincena' : 'Segunda quincena';
   }
 
   private calculateScheduledDiffInDays(left: Date, right: Date): number {
     const msPerDay = 24 * 60 * 60 * 1000;
     return Math.round((left.getTime() - right.getTime()) / msPerDay);
-  }
-
-  private getNotificationPriorityLabel(value: string | null | undefined): string {
-    switch ((value ?? '').toLowerCase()) {
-      case 'alta':
-        return 'Alta';
-      case 'media':
-        return 'Media';
-      case 'baja':
-        return 'Baja';
-      default:
-        return 'Sin prioridad';
-    }
   }
 
   private buildDeltaLabel(current: number, previous: number): string {

@@ -265,7 +265,6 @@ export class GastosPorCategoriaPage implements OnInit {
     return this.isCurrentRouteIn([
       '/transacciones/listado',
       '/resumen/detalle-transacciones',
-      '/resumen/notificaciones',
       '/reportes/pagos-realizados',
     ]);
   }
