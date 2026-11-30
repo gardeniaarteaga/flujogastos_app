@@ -9,12 +9,12 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { RouterLink, RouterLinkActive } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
-import { UserProfile, isAdminUser, loadUserProfile, saveUserProfile } from '../../shared/user-profile';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
+import { UserProfile, loadUserProfile, saveUserProfile } from '../../shared/user-profile';
 
 interface CountryOption {
   name: string;
@@ -33,12 +33,10 @@ interface UsuarioPerfilResponse {
   selector: 'app-perfil-page',
   imports: [
     ReactiveFormsModule,
-    RouterLink,
-    RouterLinkActive,
     NgIf,
     NgFor,
     DatePipe,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './perfil.html',
   styleUrl: './perfil.css',
@@ -74,9 +72,6 @@ export class PerfilPage {
   ];
 
   sidebarCollapsed = false;
-  resumenOpen = true;
-  maintenanceOpen = false;
-  reportesOpen = false;
   saving = false;
   changingPassword = false;
   profileErrorMessage = '';
@@ -84,10 +79,6 @@ export class PerfilPage {
   passwordErrorMessage = '';
   passwordSuccessMessage = '';
   readonly today = new Date();
-
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
 
   readonly userProfile = signal<UserProfile>(loadUserProfile());
   readonly profileCompletion = computed(() => {
@@ -129,26 +120,6 @@ export class PerfilPage {
     });
 
     this.patchProfileForm(this.userProfile());
-  }
-
-  get isResumenMenuOpen(): boolean {
-    return false;
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
   }
 
   get initials(): string {

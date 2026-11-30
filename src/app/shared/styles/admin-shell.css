@@ -1012,6 +1012,8 @@ button:disabled {
 
 .table-wrap {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid #e3e8ee;
   border-radius: 0.65rem;
   background: #ffffff;
@@ -1337,5 +1339,122 @@ tbody tr:hover {
   .debt-summary-grid,
   .donut-layout {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Menu lateral en pantallas chicas: barra superior + hamburguesa ---------- */
+@media (max-width: 980px) {
+  /* minmax(0, 1fr) evita que un elemento ancho haga la pagina mas ancha que la pantalla */
+  .dashboard-page,
+  .module-page,
+  .profile-page,
+  .dashboard-page.sidebar-collapsed,
+  .module-page.sidebar-collapsed,
+  .profile-page.sidebar-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .content {
+    min-width: 0;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: auto;
+    overflow: visible;
+    gap: 0;
+    padding: 0.6rem 1rem;
+    border-right: 0;
+    border-bottom: 1px solid #edf1f7;
+    box-shadow: 0 0.5rem 1.5rem rgba(15, 23, 42, 0.06);
+  }
+
+  .sidebar .brand {
+    padding: 0;
+    margin: 0;
+  }
+
+  .sidebar .brand-link::after {
+    display: none;
+  }
+
+  .sidebar .brand-link::before {
+    width: 2.2rem;
+    height: 2.2rem;
+  }
+
+  .sidebar .eyebrow {
+    font-size: 1.35rem;
+  }
+
+  .sidebar .sidebar-toggle {
+    align-self: center;
+  }
+
+  /* Menu cerrado: solo se ve la barra superior */
+  .sidebar .nav,
+  .sidebar .sidebar-card {
+    display: none;
+  }
+
+  /* Menu abierto: panel desplegable sobre el contenido */
+  .sidebar.mobile-open .nav {
+    display: grid;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: calc(100dvh - 4rem);
+    overflow-y: auto;
+    padding: 0.75rem 1rem 1.25rem;
+    background: #ffffff;
+    border-bottom: 1px solid #edf1f7;
+    box-shadow: 0 1.25rem 2.5rem rgba(15, 23, 42, 0.16);
+  }
+
+  .sidebar.mobile-open .sidebar-toggle-bar:nth-child(1) {
+    transform: translateY(0.36rem) rotate(45deg);
+  }
+
+  .sidebar.mobile-open .sidebar-toggle-bar:nth-child(2) {
+    opacity: 0;
+  }
+
+  .sidebar.mobile-open .sidebar-toggle-bar:nth-child(3) {
+    transform: translateY(-0.36rem) rotate(-45deg);
+  }
+
+  .sidebar .nav-item,
+  .sidebar .submenu-item {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---------- Tablas en pantallas chicas: se deslizan de lado en lugar de aplastarse ---------- */
+@media (max-width: 720px) {
+  .table-wrap > table {
+    min-width: 36rem;
+    background: transparent;
+  }
+
+  .table-wrap th {
+    white-space: nowrap;
+  }
+
+  .table-wrap th,
+  .table-wrap td {
+    padding: 0.7rem 0.65rem;
+  }
+
+  /* Sombra en el borde derecho que indica que hay mas columnas */
+  .table-wrap {
+    background:
+      linear-gradient(90deg, #ffffff 30%, rgba(255, 255, 255, 0)) left / 2rem 100% no-repeat local,
+      linear-gradient(270deg, #ffffff 30%, rgba(255, 255, 255, 0)) right / 2rem 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(15, 23, 42, 0.14), transparent) left / 0.9rem 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(15, 23, 42, 0.14), transparent) right / 0.9rem 100% no-repeat scroll,
+      #ffffff;
   }
 }

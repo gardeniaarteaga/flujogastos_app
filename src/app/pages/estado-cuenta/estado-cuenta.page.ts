@@ -2,12 +2,12 @@ import { DecimalPipe, NgClass, NgFor, NgIf } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink, RouterLinkActive } from '@angular/router';
 import { catchError, firstValueFrom, of, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { MaintenanceActionsComponent } from '../../shared/maintenance-actions/maintenance-actions.component';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
 import {
   EstadoCuenta,
@@ -29,13 +29,11 @@ interface FormaPagoOption {
   selector: 'app-estado-cuenta-page',
   imports: [
     ReactiveFormsModule,
-    RouterLink,
-    RouterLinkActive,
     NgIf,
     NgFor,
     NgClass,
     DecimalPipe,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
     MaintenanceActionsComponent,
   ],
   templateUrl: './estado-cuenta.page.html',
@@ -66,9 +64,6 @@ export class EstadoCuentaPage implements OnInit {
   private readonly currentUserId = getCurrentUserId();
 
   sidebarCollapsed = false;
-  resumenOpen = true;
-  maintenanceOpen = false;
-  reportesOpen = false;
 
   loading = false;
   loadingFormasPago = false;

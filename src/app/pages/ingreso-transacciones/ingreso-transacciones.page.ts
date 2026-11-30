@@ -13,11 +13,12 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import {
   CatalogoCategoria,
   CatalogoEntidadFinanciera,
@@ -29,7 +30,7 @@ import {
   CatalogosTransaccionService,
 } from '../../shared/services/catalogos-transaccion.service';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
-import { getCurrentUserId, isAdminUser, loadUserProfile } from '../../shared/user-profile';
+import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 
 type TipoTransaccionId = number;
 type ProgramacionCuotaTipo = 'ninguna' | 'dia_mes' | 'quincenal' | 'fin_mes';
@@ -117,12 +118,10 @@ interface TransaccionDescripcionAutocompleteItem {
   selector: 'app-ingreso-transacciones-page',
   imports: [
     ReactiveFormsModule,
-    RouterLink,
-    RouterLinkActive,
     NgIf,
     NgFor,
     DecimalPipe,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './ingreso-transacciones.page.html',
   styleUrl: './ingreso-transacciones.page.css',
@@ -135,43 +134,10 @@ export class IngresoTransaccionesPage implements OnInit {
   private readonly alerts = inject(SweetAlertService);
   private readonly catalogosService = inject(CatalogosTransaccionService);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly legacyCurrentUserDisplayName = `${this.currentUserProfile.fullName || this.currentUserProfile.username
   } (Tú)`;
   private readonly apiUrl = apiUrl('transacciones');
   private readonly flowConfig = this.resolveFlowConfig();
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
-
-  get isResumenMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/transacciones/listado',
-      '/resumen/detalle-transacciones',
-      '/reportes/pagos-realizados',
-    ]);
-  }
-
-  get isMaintenanceMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/categorias',
-      '/formas-pago',
-      '/participantes',
-      '/subcategorias',
-      '/entidades-financieras',
-      '/tipo-entidad',
-      '/tipo-producto',
-      '/usuarios',
-    ]);
-  }
-
-  get isReportesMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/reportes/analisis-financiero',
-      '/reportes/gastos-por-categoria',
-    ]);
-  }
-
   get isIncomeMode(): boolean {
     return this.flowConfig.defaultTipoTransaccionId === 2;
   }
@@ -528,10 +494,7 @@ export class IngresoTransaccionesPage implements OnInit {
   readonly diasProgramacion = Array.from({ length: 31 }, (_, index) => index + 1);
 
   sidebarCollapsed = false;
-  resumenOpen = true;
-  maintenanceOpen = false;
   transactionsOpen = false;
-  reportesOpen = false;
   loading = false;
   saving = false;
   errorMessage = '';
@@ -646,24 +609,8 @@ export class IngresoTransaccionesPage implements OnInit {
     void this.loadDescripcionAutocompleteOptions();
   }
 
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
   toggleTransactionsMenu(): void {
     this.transactionsOpen = !this.transactionsOpen;
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
   }
 
   onDescripcionFocus(): void {
@@ -4873,8 +4820,4 @@ export class IngresoTransaccionesPage implements OnInit {
     this.updateEstadoRegistroPreview();
   }
 
-  private isCurrentRouteIn(routes: string[]): boolean {
-    const currentUrl = this.router.url.split('?')[0];
-    return routes.some((route) => currentUrl === route || currentUrl.startsWith(`${route}/`));
-  }
 }

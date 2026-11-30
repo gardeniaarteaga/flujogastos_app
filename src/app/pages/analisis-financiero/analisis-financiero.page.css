@@ -744,3 +744,20 @@
     max-width: 100%;
   }
 }
+
+/* ---------- Celular: el modal ocupa toda la pantalla ---------- */
+@media (max-width: 720px) {
+  .analysis-modal-backdrop {
+    padding: 0;
+    place-items: stretch;
+  }
+
+  .analysis-modal {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 1rem;
+    border-radius: 0;
+  }
+}

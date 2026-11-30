@@ -2,12 +2,13 @@ import { DatePipe, NgClass, NgFor, NgIf } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { MaintenanceActionsComponent } from '../../shared/maintenance-actions/maintenance-actions.component';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
 import { getCurrentUserId, isAdminUser } from '../../shared/user-profile';
 
@@ -55,13 +56,12 @@ interface CountryOption {
   imports: [
     ReactiveFormsModule,
     RouterLink,
-    RouterLinkActive,
     NgIf,
     NgFor,
     NgClass,
     DatePipe,
     MaintenanceActionsComponent,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './entidades-financieras.page.html',
   styleUrl: './entidades-financieras.tail.css',
@@ -93,10 +93,7 @@ export class EntidadesFinancierasPage {
     { code: 'US', name: 'Estados Unidos' },
   ];
   sidebarCollapsed = false;
-  resumenOpen = false;
   transactionsOpen = false;
-  maintenanceOpen = true;
-  reportesOpen = false;
   loading = false;
   saving = false;
   deletingId: number | null = null;
@@ -121,28 +118,8 @@ export class EntidadesFinancierasPage {
     void this.loadData();
   }
 
-  get isResumenMenuOpen(): boolean {
-    return false;
-  }
-
   toggleTransactionsMenu(): void {
     this.transactionsOpen = !this.transactionsOpen;
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
   }
 
   get isEditing(): boolean {

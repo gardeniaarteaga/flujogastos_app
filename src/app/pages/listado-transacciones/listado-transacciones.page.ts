@@ -21,17 +21,14 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import {
-  ActivatedRoute,
+import { ActivatedRoute,
   NavigationEnd,
-  Router,
-  RouterLink,
-  RouterLinkActive,
-} from '@angular/router';
+  Router } from '@angular/router';
 import { filter, firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import {
   CatalogoCategoria,
   CatalogoEntidadFinanciera,
@@ -43,7 +40,7 @@ import {
   CatalogosTransaccionService,
 } from '../../shared/services/catalogos-transaccion.service';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
-import { getCurrentUserId, isAdminUser, loadUserProfile } from '../../shared/user-profile';
+import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 
 type TipoTransaccionId = number;
 type ProgramacionCuotaTipo = 'ninguna' | 'dia_mes' | 'quincenal' | 'fin_mes';
@@ -321,15 +318,13 @@ type ListadoSortColumn = 'id' | 'fecha' | 'descripcion' | 'monto' | 'intereses' 
     imports: [
       FormsModule,
       ReactiveFormsModule,
-      RouterLink,
-      RouterLinkActive,
       NgIf,
     NgFor,
     NgClass,
     NgTemplateOutlet,
     DatePipe,
     DecimalPipe,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './listado-transacciones.page.html',
   styleUrl: './listado-transacciones.page.css',
@@ -377,10 +372,6 @@ export class ListadoTransaccionesPage implements OnInit {
     { length: 8 },
     (_, index) => this.today.getFullYear() - index,
   );
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
-
   readonly tiposTransaccion: Array<{ value: TipoTransaccionId; label: string }> = [
     { value: 1, label: 'Debito' },
     { value: 2, label: 'Credito' },
@@ -433,9 +424,6 @@ export class ListadoTransaccionesPage implements OnInit {
   });
 
   sidebarCollapsed = false;
-  resumenOpen = true;
-  maintenanceOpen = false;
-  reportesOpen = false;
   transactionsOpen = true;
   loading = false;
   loadingCatalogos = false;
@@ -722,22 +710,6 @@ export class ListadoTransaccionesPage implements OnInit {
     this.particFilterMenuOpen = false;
   }
 
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
-  }
-
   showNotaTooltip(text: string | null | undefined, event: MouseEvent): void {
     if (!text) return;
     this.notaTooltipText = text;
@@ -753,10 +725,6 @@ export class ListadoTransaccionesPage implements OnInit {
 
   hideNotaTooltip(): void {
     this.notaTooltipText = null;
-  }
-
-  get isResumenMenuOpen(): boolean {
-    return false;
   }
 
   toggleTransactionsMenu(): void {

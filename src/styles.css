@@ -642,6 +642,10 @@ input.percentage-spinner-input::-webkit-inner-spin-button {
   .module-page .payment-group-header {
     flex-direction: column;
   }
+
+  .module-page .payment-modal-pay .payment-detail-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 560px) {
@@ -924,4 +928,19 @@ img {
 .dashboard-page .recommendation-card[class*='tone-'] {
   background: var(--tone-bg);
   color: var(--tone-text);
+}
+
+/* ---------- Celular: formularios y botones comodos para el dedo ---------- */
+@media (max-width: 720px) {
+  /* 16px evita que iPhone haga zoom al tocar un campo */
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .secondary-button,
+  .table-button {
+    min-height: 2.75rem;
+  }
 }

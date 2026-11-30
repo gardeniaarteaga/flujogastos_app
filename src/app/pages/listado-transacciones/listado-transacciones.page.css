@@ -1564,3 +1564,121 @@
     flex-direction: column;
   }
 }
+
+/* ---------- Celular: cada transaccion se muestra como tarjeta ---------- */
+@media (max-width: 720px) {
+  .table-wrap:has(> .listado-table) {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .table-wrap > .listado-table,
+  .listado-table tbody {
+    display: block;
+    min-width: 0;
+    table-layout: auto;
+    background: transparent;
+  }
+
+  /* Los encabezados quedan como una fila de botones para ordenar/filtrar */
+  .listado-table thead {
+    display: block;
+    position: sticky;
+    top: 4rem;
+    z-index: 5;
+  }
+
+  .listado-table thead tr {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding: 0.4rem 0 0.6rem;
+    background: #f8fafc;
+  }
+
+  .listado-table thead th {
+    flex: 0 0 auto;
+    width: auto !important;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid #e3e8ee;
+    border-radius: 999px;
+    background: #ffffff;
+    letter-spacing: 0.06em;
+  }
+
+  .listado-table thead th.col-tipo,
+  .listado-table thead th.col-saldo,
+  .listado-table thead th.col-acciones {
+    display: none;
+  }
+
+  .listado-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem 0.85rem;
+    margin-bottom: 0.65rem;
+    padding: 0.85rem;
+    border: 1px solid #e3e8ee;
+    border-radius: 0.9rem;
+    background: #ffffff;
+    box-shadow: 0 0.35rem 0.9rem rgba(15, 23, 42, 0.05);
+  }
+
+  .listado-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: auto !important;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: right !important;
+  }
+
+  .listado-table tbody td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: #8b98a7;
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .listado-table tbody td.col-descripcion {
+    order: -1;
+    grid-column: 1 / -1;
+    display: block;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid #ecf0f6;
+    font-weight: 700;
+    text-align: left !important;
+  }
+
+  .listado-table tbody td.col-acciones {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    padding-top: 0.4rem;
+    border-top: 1px solid #ecf0f6;
+  }
+}
+
+/* ---------- Celular: el modal ocupa toda la pantalla ---------- */
+@media (max-width: 720px) {
+  .payment-modal-backdrop {
+    padding: 0;
+    place-items: stretch;
+  }
+
+  .payment-modal {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 1rem;
+    border-radius: 0;
+  }
+}

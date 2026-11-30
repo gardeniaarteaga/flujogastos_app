@@ -3,11 +3,12 @@ import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import { AnalisisFinancieroResolvedData } from './analisis-financiero.resolver';
 import {
   CatalogoCategoria,
@@ -17,7 +18,7 @@ import {
   CatalogoSubcategoria,
   CatalogosTransaccionService,
 } from '../../shared/services/catalogos-transaccion.service';
-import { getCurrentUserId, isAdminUser, loadUserProfile } from '../../shared/user-profile';
+import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 
 type DashboardTone = 'good' | 'warning' | 'danger' | 'info' | 'neutral';
 type TrafficLightTone = 'green' | 'yellow' | 'red';
@@ -240,7 +241,7 @@ interface AnalysisViewModel {
 
 @Component({
   selector: 'app-analisis-financiero-page',
-  imports: [RouterLink, RouterLinkActive, ReactiveFormsModule, NgIf, NgFor, NgClass, SessionStripComponent],
+  imports: [ReactiveFormsModule, NgIf, NgFor, NgClass, SessionStripComponent, AppSidebarComponent],
   templateUrl: './analisis-financiero.page.html',
   styleUrl: './analisis-financiero.page.css',
 })
@@ -248,7 +249,6 @@ export class AnalisisFinancieroPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly catalogosService = inject(CatalogosTransaccionService);
   private readonly apiUrl = apiUrl('transacciones');
@@ -313,9 +313,6 @@ export class AnalisisFinancieroPage implements OnInit {
   loading = false;
   errorMessage = '';
   sidebarCollapsed = false;
-  resumenOpen = false;
-  maintenanceOpen = false;
-  reportesOpen = false;
   currentUserId = getCurrentUserId();
   records: AnalysisRecord[] = [];
   years: SelectOption[] = [];
@@ -334,38 +331,6 @@ export class AnalisisFinancieroPage implements OnInit {
   private formasPago: CatalogoFormaPago[] = [];
   private entidades: CatalogoEntidadFinanciera[] = [];
   private participantes: CatalogoParticipante[] = [];
-
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
-
-  get isResumenMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/transacciones/listado',
-      '/resumen/detalle-transacciones',
-      '/reportes/pagos-realizados',
-    ]);
-  }
-
-  get isMaintenanceMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/categorias',
-      '/formas-pago',
-      '/participantes',
-      '/subcategorias',
-      '/entidades-financieras',
-      '/tipo-entidad',
-      '/tipo-producto',
-      '/usuarios',
-    ]);
-  }
-
-  get isReportesMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/reportes/analisis-financiero',
-      '/reportes/gastos-por-categoria',
-    ]);
-  }
 
   get currentUserParticipante(): CatalogoParticipante | null {
     const candidateNames = [
@@ -480,22 +445,6 @@ export class AnalisisFinancieroPage implements OnInit {
 
     this.buildFilterOptions();
     this.rebuildAnalysis();
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
   }
 
   resetSecondaryFilters(): void {
@@ -1932,11 +1881,6 @@ export class AnalisisFinancieroPage implements OnInit {
       .replace(/[\u0300-\u036f]/g, '')
       .trim()
       .toLowerCase();
-  }
-
-  private isCurrentRouteIn(routes: string[]): boolean {
-    const currentUrl = this.router.url.split('?')[0];
-    return routes.some((route) => currentUrl === route || currentUrl.startsWith(`${route}/`));
   }
 
   private capitalizeText(value: string): string {

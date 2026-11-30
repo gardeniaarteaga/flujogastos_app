@@ -3,18 +3,19 @@ import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import { PagosEstadoResolvedData } from './pagos-realizados.resolver';
 import {
   CatalogoFormaPago,
   CatalogoParticipante,
   CatalogosTransaccionService,
 } from '../../shared/services/catalogos-transaccion.service';
-import { getCurrentUserId, isAdminUser, loadUserProfile } from '../../shared/user-profile';
+import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 
 const ESTADO_TRANSACCION_ANULADA_ID = 2;
 const ESTADOS_REPORTE_PERMITIDOS = new Set(['pagado', 'pendiente']);
@@ -171,15 +172,13 @@ const GROUP_ACCENT_COLORS = [
 @Component({
   selector: 'app-pagos-realizados-page',
   imports: [
-    RouterLink,
-    RouterLinkActive,
     ReactiveFormsModule,
     NgClass,
     NgIf,
     NgFor,
     NgTemplateOutlet,
     DecimalPipe,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './pagos-realizados.page.html',
   styleUrl: './pagos-realizados.page.css',
@@ -188,7 +187,6 @@ export class PagosRealizadosPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly catalogosService = inject(CatalogosTransaccionService);
   private readonly apiUrl = apiUrl('transacciones');
@@ -220,9 +218,6 @@ export class PagosRealizadosPage implements OnInit {
   });
 
   sidebarCollapsed = false;
-  resumenOpen = false;
-  maintenanceOpen = false;
-  reportesOpen = false;
   loading = false;
   errorMessage = '';
   currentUserId = getCurrentUserId();
@@ -247,38 +242,6 @@ export class PagosRealizadosPage implements OnInit {
   notaTooltipText: string | null = null;
   notaTooltipX = 0;
   notaTooltipY = 0;
-
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
-
-  get isResumenMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/transacciones/listado',
-      '/resumen/detalle-transacciones',
-      '/reportes/pagos-realizados',
-    ]);
-  }
-
-  get isMaintenanceMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/categorias',
-      '/formas-pago',
-      '/participantes',
-      '/subcategorias',
-      '/entidades-financieras',
-      '/tipo-entidad',
-      '/tipo-producto',
-      '/usuarios',
-    ]);
-  }
-
-  get isReportesMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/reportes/analisis-financiero',
-      '/reportes/gastos-por-categoria',
-    ]);
-  }
 
   get displayedRows(): PagoRealizadoRow[] {
     return this.groupedPagos.flatMap((group) => this.getGroupFilteredRows(group));
@@ -519,22 +482,6 @@ export class PagosRealizadosPage implements OnInit {
     this.participanteOptions = this.buildParticipanteOptions();
     this.applyDefaultParticipanteFilter();
     this.applyFilters();
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
   }
 
   clearFilters(): void {
@@ -1626,11 +1573,6 @@ export class PagosRealizadosPage implements OnInit {
       .replace(/[\u0300-\u036f]/g, '')
       .trim()
       .toLowerCase();
-  }
-
-  private isCurrentRouteIn(routes: string[]): boolean {
-    const currentUrl = this.router.url.split('?')[0];
-    return routes.some((route) => currentUrl === route || currentUrl.startsWith(`${route}/`));
   }
 
   private isIncomeCategory(categoryName: string | null | undefined): boolean {

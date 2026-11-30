@@ -2,13 +2,14 @@ import { DatePipe, NgClass, NgFor, NgIf } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { filterVisibleForCurrentUser } from '../../shared/catalog-visibility';
 import { MaintenanceActionsComponent } from '../../shared/maintenance-actions/maintenance-actions.component';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
 import { getCurrentUserId, getCurrentUserRoleId, isAdminUser } from '../../shared/user-profile';
 
@@ -54,13 +55,12 @@ interface SubcategoriaGroup {
   imports: [
     ReactiveFormsModule,
     RouterLink,
-    RouterLinkActive,
     NgIf,
     NgFor,
     NgClass,
     DatePipe,
     MaintenanceActionsComponent,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './subcategorias.page.html',
   styleUrl: './subcategorias.page.css',
@@ -85,10 +85,7 @@ export class SubcategoriasPage implements OnInit {
   expandedCategoriaIds = new Set<number>();
   currentPage = 1;
   sidebarCollapsed = false;
-  resumenOpen = false;
   transactionsOpen = false;
-  maintenanceOpen = true;
-  reportesOpen = false;
   loading = false;
   saving = false;
   deletingId: number | null = null;
@@ -110,26 +107,6 @@ export class SubcategoriasPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadSubcategorias();
-  }
-
-  get isResumenMenuOpen(): boolean {
-    return false;
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
   }
 
   toggleTransactionsMenu(): void {

@@ -3,17 +3,18 @@ import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, HostListener, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import {
   CatalogoFormaPago,
   CatalogoParticipante,
   CatalogosTransaccionService,
 } from '../../shared/services/catalogos-transaccion.service';
-import { getCurrentUserId, isAdminUser, loadUserProfile } from '../../shared/user-profile';
+import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 import { AnalisisFinancieroResolvedData } from '../analisis-financiero/analisis-financiero.resolver';
 
 type ReportPeriodType = 'month' | 'quincena';
@@ -179,13 +180,11 @@ interface ExpenseCategoryReport {
 @Component({
   selector: 'app-gastos-por-categoria-page',
   imports: [
-    RouterLink,
-    RouterLinkActive,
     ReactiveFormsModule,
     NgIf,
     NgFor,
     NgClass,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './gastos-por-categoria.page.html',
   styleUrl: './gastos-por-categoria.page.css',
@@ -194,7 +193,6 @@ export class GastosPorCategoriaPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly catalogosService = inject(CatalogosTransaccionService);
   private readonly apiUrl = apiUrl('transacciones');
@@ -242,9 +240,6 @@ export class GastosPorCategoriaPage implements OnInit {
   loading = false;
   errorMessage = '';
   sidebarCollapsed = false;
-  resumenOpen = false;
-  maintenanceOpen = false;
-  reportesOpen = false;
   currentUserId = getCurrentUserId();
   years: SelectOption[] = [];
   report: ExpenseCategoryReport = this.createEmptyReport();
@@ -256,38 +251,6 @@ export class GastosPorCategoriaPage implements OnInit {
   private formasPago: CatalogoFormaPago[] = [];
   private participantes: CatalogoParticipante[] = [];
   private records: ExpenseRecord[] = [];
-
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
-
-  get isResumenMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/transacciones/listado',
-      '/resumen/detalle-transacciones',
-      '/reportes/pagos-realizados',
-    ]);
-  }
-
-  get isMaintenanceMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/categorias',
-      '/formas-pago',
-      '/participantes',
-      '/subcategorias',
-      '/entidades-financieras',
-      '/tipo-entidad',
-      '/tipo-producto',
-      '/usuarios',
-    ]);
-  }
-
-  get isReportesMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/reportes/analisis-financiero',
-      '/reportes/gastos-por-categoria',
-    ]);
-  }
 
   get selectedPeriodType(): ReportPeriodType {
     return this.filtrosForm.controls.periodType.value === 'quincena' ? 'quincena' : 'month';
@@ -371,22 +334,6 @@ export class GastosPorCategoriaPage implements OnInit {
         'No se pudo construir el reporte de gastos por categoria con la informacion disponible.';
     } finally {
       this.loading = false;
-    }
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
     }
   }
 
@@ -1153,11 +1100,6 @@ export class GastosPorCategoriaPage implements OnInit {
       .replace(/[\u0300-\u036f]/g, '')
       .trim()
       .toLowerCase();
-  }
-
-  private isCurrentRouteIn(routes: string[]): boolean {
-    const currentUrl = this.router.url.split('?')[0];
-    return routes.some((route) => currentUrl === route || currentUrl.startsWith(`${route}/`));
   }
 
   private capitalizeText(value: string): string {

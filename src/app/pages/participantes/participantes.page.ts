@@ -2,14 +2,14 @@ import { DatePipe, NgClass, NgFor, NgIf } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink, RouterLinkActive } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { apiUrl } from '../../shared/config/api.config';
 import { MaintenanceActionsComponent } from '../../shared/maintenance-actions/maintenance-actions.component';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
-import { getCurrentUserId, isAdminUser } from '../../shared/user-profile';
+import { getCurrentUserId } from '../../shared/user-profile';
 
 type Estado = 'activo' | 'inactivo';
 
@@ -41,14 +41,12 @@ interface ParticipantePayload {
   selector: 'app-participantes-page',
   imports: [
     ReactiveFormsModule,
-    RouterLink,
-    RouterLinkActive,
     NgIf,
     NgFor,
     NgClass,
     DatePipe,
     MaintenanceActionsComponent,
-    SessionStripComponent,
+    SessionStripComponent, AppSidebarComponent,
   ],
   templateUrl: './participantes.page.html',
   styleUrl: './participantes.page.css',
@@ -61,17 +59,10 @@ export class ParticipantesPage {
   private readonly apiUrl = apiUrl('participantes');
   private readonly currentUserId = getCurrentUserId();
   readonly pageSize = 10;
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
-
   participantes: Participante[] = [];
   currentPage = 1;
   sidebarCollapsed = false;
-  resumenOpen = false;
   transactionsOpen = false;
-  maintenanceOpen = true;
-  reportesOpen = false;
   loading = false;
   saving = false;
   deletingId: number | null = null;
@@ -92,28 +83,8 @@ export class ParticipantesPage {
     void this.loadParticipantes();
   }
 
-  get isResumenMenuOpen(): boolean {
-    return false;
-  }
-
   toggleTransactionsMenu(): void {
     this.transactionsOpen = !this.transactionsOpen;
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
-    }
   }
 
   get isEditing(): boolean {

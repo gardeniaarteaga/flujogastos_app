@@ -1,10 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { NgClass, NgFor, NgIf } from '@angular/common';
 import { ChangeDetectorRef, Component, HostListener, OnInit, inject } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import {
   CatalogoEntidadFinanciera,
   CatalogoFormaPago,
@@ -15,7 +16,7 @@ import {
   RecordatorioCuota,
 } from '../../shared/services/notificaciones.service';
 import { apiUrl } from '../../shared/config/api.config';
-import { getCurrentUserId, isAdminUser, loadUserProfile } from '../../shared/user-profile';
+import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 
 type DashboardTone = 'good' | 'warning' | 'danger' | 'info' | 'neutral' | 'membresia';
 type DashboardPeriodType = 'month' | 'quincena';
@@ -291,13 +292,12 @@ interface DashboardAnalytics {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterLink, RouterLinkActive, NgIf, NgFor, NgClass, SessionStripComponent],
+  imports: [RouterLink, NgIf, NgFor, NgClass, SessionStripComponent, AppSidebarComponent],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',
 })
 export class Dashboard implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly catalogosService = inject(CatalogosTransaccionService);
   private readonly notificacionesService = inject(NotificacionesService);
@@ -368,9 +368,6 @@ export class Dashboard implements OnInit {
   recordatoriosCuotasError = '';
   sidebarCollapsed = false;
   transactionsOpen = true;
-  resumenOpen = true;
-  maintenanceOpen = false;
-  reportesOpen = false;
   readonly userProfile = loadUserProfile();
   currentUserId = getCurrentUserId();
   selectedPeriodType: DashboardPeriodType = 'month';
@@ -418,39 +415,6 @@ export class Dashboard implements OnInit {
     expense: { title: '', subtitle: '', rows: [], showSender: false },
     shared: { title: '', subtitle: '', rows: [], showSender: true },
   };
-
-  get isAdminSession(): boolean {
-    return isAdminUser();
-  }
-
-  isResumenMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/transacciones/listado',
-      '/resumen/detalle-transacciones',
-      '/reportes/pagos-realizados',
-      '/resumen/estado-cuenta',
-    ]);
-  }
-
-  isMaintenanceMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/categorias',
-      '/formas-pago',
-      '/participantes',
-      '/subcategorias',
-      '/entidades-financieras',
-      '/tipo-entidad',
-      '/tipo-producto',
-      '/usuarios',
-    ]);
-  }
-
-  isReportesMenuOpen(): boolean {
-    return this.isCurrentRouteIn([
-      '/reportes/analisis-financiero',
-      '/reportes/gastos-por-categoria',
-    ]);
-  }
 
   get dashboardQuickAccessItems(): QuickAccessItem[] {
     return this.quickAccessCatalog;
@@ -515,30 +479,6 @@ export class Dashboard implements OnInit {
     } finally {
       this.loading = false;
       this.cdr.detectChanges();
-    }
-  }
-
-  toggleResumenMenu(): void {
-    this.resumenOpen = !this.resumenOpen;
-    if (this.resumenOpen) {
-      this.maintenanceOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  toggleMaintenanceMenu(): void {
-    this.maintenanceOpen = !this.maintenanceOpen;
-    if (this.maintenanceOpen) {
-      this.resumenOpen = false;
-      this.reportesOpen = false;
-    }
-  }
-
-  onReportesToggle(open: boolean): void {
-    this.reportesOpen = open;
-    if (open) {
-      this.resumenOpen = false;
-      this.maintenanceOpen = false;
     }
   }
 
@@ -2593,11 +2533,6 @@ export class Dashboard implements OnInit {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .trim();
-  }
-
-  private isCurrentRouteIn(routes: string[]): boolean {
-    const currentUrl = this.router.url.split('?')[0];
-    return routes.some((route) => currentUrl === route || currentUrl.startsWith(`${route}/`));
   }
 
   private capitalizeText(value: string): string {
