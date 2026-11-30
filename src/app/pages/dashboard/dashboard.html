@@ -357,9 +357,19 @@
         </div>
       </div>
 
-      <div *ngIf="recordatoriosFiltrados.length > 0; else emptyRecordatoriosCuotas" class="scheduled-grid">
+      <div *ngIf="recordatoriosFiltrados.length > 0; else emptyRecordatoriosCuotas" class="recordatorios-grupos">
+      <section
+        *ngFor="let grupo of recordatoriosGrupos; trackBy: trackRecordatorioGrupo"
+        class="recordatorios-grupo"
+        [ngClass]="'grupo-' + grupo.key"
+      >
+        <h4 *ngIf="recordatoriosFiltro === 'todas'" class="recordatorios-grupo-title">
+          {{ grupo.label }}
+          <span class="recordatorios-filter-count">{{ grupo.items.length }}</span>
+        </h4>
+      <div class="scheduled-grid">
         <a
-          *ngFor="let item of recordatoriosFiltrados"
+          *ngFor="let item of grupo.items"
           class="scheduled-card scheduled-card-link"
           [ngClass]="'tone-' + item.tone"
           [routerLink]="item.routerLink"
@@ -377,6 +387,8 @@
             <span>{{ item.metaLabel }}</span>
           </div>
         </a>
+      </div>
+      </section>
       </div>
 
       <div *ngIf="recordatoriosCuotasError" class="chart-empty">

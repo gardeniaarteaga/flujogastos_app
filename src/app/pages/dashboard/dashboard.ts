@@ -625,6 +625,26 @@ export class Dashboard implements OnInit {
     return this.recordatoriosCuotas.filter((item) => item.estado === estado);
   }
 
+  get recordatoriosGrupos(): Array<{ key: 'vencida' | 'proxima'; label: string; items: RecordatorioListItem[] }> {
+    const grupos = [
+      { key: 'vencida' as const, label: 'Vencidas', filtro: 'vencidas' as RecordatorioFiltro },
+      { key: 'proxima' as const, label: 'Activas', filtro: 'activas' as RecordatorioFiltro },
+    ];
+
+    return grupos
+      .filter((grupo) => this.recordatoriosFiltro === 'todas' || this.recordatoriosFiltro === grupo.filtro)
+      .map((grupo) => ({
+        key: grupo.key,
+        label: grupo.label,
+        items: this.recordatoriosCuotas.filter((item) => item.estado === grupo.key),
+      }))
+      .filter((grupo) => grupo.items.length > 0);
+  }
+
+  trackRecordatorioGrupo(_index: number, grupo: { key: string }): string {
+    return grupo.key;
+  }
+
   countRecordatorios(filtro: RecordatorioFiltro): number {
     if (filtro === 'todas') {
       return this.recordatoriosCuotas.length;
