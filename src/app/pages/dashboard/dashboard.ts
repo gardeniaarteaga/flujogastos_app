@@ -29,8 +29,11 @@ interface DashboardPeriodRange {
   descriptionLabel: string;
 }
 
+type RecordatorioFiltro = 'todas' | 'activas' | 'vencidas';
+
 interface RecordatorioListItem {
   kind: 'cuota' | 'membresia';
+  estado: 'vencida' | 'proxima';
   descripcion: string;
   subLabel: string;
   metaLabel: string;
@@ -389,6 +392,12 @@ export class Dashboard implements OnInit {
   ];
   analytics = this.createEmptyAnalytics();
   recordatoriosCuotasDaysWindow = 10;
+  recordatoriosFiltro: RecordatorioFiltro = 'todas';
+  readonly recordatoriosFiltroOptions: Array<{ value: RecordatorioFiltro; label: string }> = [
+    { value: 'todas', label: 'Todas' },
+    { value: 'activas', label: 'Activas' },
+    { value: 'vencidas', label: 'Vencidas' },
+  ];
   private recordatoriosCuotasRaw: RecordatorioCuota[] = [];
   private recordatoriosMembresiaView: RecordatorioListItem[] = [];
   recordatoriosCuotas: RecordatorioListItem[] = [];
@@ -605,6 +614,28 @@ export class Dashboard implements OnInit {
 
     this.selectedYear = nextYear;
     this.refreshDashboardSummary();
+  }
+
+  get recordatoriosFiltrados(): RecordatorioListItem[] {
+    if (this.recordatoriosFiltro === 'todas') {
+      return this.recordatoriosCuotas;
+    }
+
+    const estado = this.recordatoriosFiltro === 'vencidas' ? 'vencida' : 'proxima';
+    return this.recordatoriosCuotas.filter((item) => item.estado === estado);
+  }
+
+  countRecordatorios(filtro: RecordatorioFiltro): number {
+    if (filtro === 'todas') {
+      return this.recordatoriosCuotas.length;
+    }
+
+    const estado = filtro === 'vencidas' ? 'vencida' : 'proxima';
+    return this.recordatoriosCuotas.filter((item) => item.estado === estado).length;
+  }
+
+  setRecordatoriosFiltro(filtro: RecordatorioFiltro): void {
+    this.recordatoriosFiltro = filtro;
   }
 
   onRecordatoriosCuotasDaysWindowChange(value: string): void {
@@ -2047,6 +2078,7 @@ export class Dashboard implements OnInit {
 
         return {
           kind: 'cuota',
+          estado: cuotasVencidas > 0 ? 'vencida' : 'proxima',
           descripcion: item.descripcion || 'Sin descripcion',
           subLabel: `#${item.id_transaccion}`,
           metaLabel: `Fecha programada: ${
@@ -2089,6 +2121,7 @@ export class Dashboard implements OnInit {
 
         return {
           kind: 'membresia',
+          estado: 'proxima',
           descripcion: `Pago de membresia: ${forma.nombre_forma}`,
           subLabel: 'Forma de pago',
           metaLabel: `Vigente todo ${mesLabel}`,

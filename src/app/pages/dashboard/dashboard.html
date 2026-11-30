@@ -318,6 +318,19 @@
           <h3>Recordatorios de pago activos</h3>
         </div>
         <div class="scheduled-days-filter">
+          <div class="recordatorios-filter" role="group" aria-label="Filtrar recordatorios">
+            <button
+              *ngFor="let option of recordatoriosFiltroOptions"
+              type="button"
+              class="recordatorios-filter-button"
+              [class.active]="recordatoriosFiltro === option.value"
+              [attr.aria-pressed]="recordatoriosFiltro === option.value"
+              (click)="setRecordatoriosFiltro(option.value)"
+            >
+              {{ option.label }}
+              <span class="recordatorios-filter-count">{{ countRecordatorios(option.value) }}</span>
+            </button>
+          </div>
           <label class="dashboard-period-field" title="Los vencidos siempre se muestran, sin importar este valor">
             <span>Dias a mostrar</span>
             <input
@@ -344,9 +357,9 @@
         </div>
       </div>
 
-      <div *ngIf="recordatoriosCuotas.length > 0; else emptyRecordatoriosCuotas" class="scheduled-grid">
+      <div *ngIf="recordatoriosFiltrados.length > 0; else emptyRecordatoriosCuotas" class="scheduled-grid">
         <a
-          *ngFor="let item of recordatoriosCuotas"
+          *ngFor="let item of recordatoriosFiltrados"
           class="scheduled-card scheduled-card-link"
           [ngClass]="'tone-' + item.tone"
           [routerLink]="item.routerLink"
@@ -373,6 +386,13 @@
     </section>
 
     <ng-template #emptyRecordatoriosCuotas>
+      <div *ngIf="recordatoriosCuotas.length > 0; else emptyRecordatoriosTodos" class="chart-empty">
+        <strong>{{ recordatoriosFiltro === 'vencidas' ? 'No tienes cuotas vencidas' : 'No tienes pagos activos' }}</strong>
+        <p>{{ recordatoriosFiltro === 'vencidas' ? 'Estas al dia con tus recordatorios de pago.' : 'No hay cuotas programadas para los proximos ' + recordatoriosCuotasDaysWindow + ' dia(s).' }}</p>
+      </div>
+    </ng-template>
+
+    <ng-template #emptyRecordatoriosTodos>
       <div class="chart-empty">
         <strong>No tienes cuotas pendientes con recordatorio activo</strong>
         <p>Marca "Recordatorio de pago" al ingresar una transaccion en cuotas para verla aqui.</p>
