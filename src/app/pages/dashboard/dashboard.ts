@@ -2048,7 +2048,7 @@ export class Dashboard implements OnInit {
         return {
           kind: 'cuota',
           descripcion: item.descripcion || 'Sin descripcion',
-          subLabel: `Transaccion #${item.id_transaccion}`,
+          subLabel: `#${item.id_transaccion}`,
           metaLabel: `Fecha programada: ${
             fechaProgramada ? this.fullDateFormatter.format(fechaProgramada) : 'Sin fecha programada'
           }`,

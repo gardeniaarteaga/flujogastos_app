@@ -355,8 +355,11 @@
           <div class="scheduled-card-badges" *ngIf="item.badgeLabel">
             <span class="scheduled-status-pill" [ngClass]="'tone-' + item.tone">{{ item.badgeLabel }}</span>
           </div>
-          <strong class="scheduled-card-title">{{ item.descripcion }}</strong>
-          <span class="scheduled-relative-label">{{ item.subLabel }}</span>
+          <div class="scheduled-card-heading">
+            <strong class="scheduled-card-title" [title]="item.descripcion">{{ item.descripcion }}</strong>
+            <span *ngIf="item.kind === 'cuota'" class="scheduled-card-id">{{ item.subLabel }}</span>
+          </div>
+          <span *ngIf="item.kind !== 'cuota'" class="scheduled-relative-label">{{ item.subLabel }}</span>
           <div class="scheduled-card-meta">
             <span>{{ item.metaLabel }}</span>
           </div>
