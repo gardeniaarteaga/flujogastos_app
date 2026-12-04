@@ -112,6 +112,46 @@ export class SweetAlertService {
     return result.isConfirmed;
   }
 
+  /**
+   * Dialogo con dos opciones y cancelar.
+   * Retorna 'confirm' (boton principal), 'deny' (boton secundario) o null si se cancela.
+   */
+  async choose(
+    title: string,
+    text: string,
+    confirmButtonText: string,
+    denyButtonText: string,
+    options?: {
+      cancelButtonText?: string;
+      icon?: SweetAlertIcon;
+    },
+  ): Promise<'confirm' | 'deny' | null> {
+    const result = await Swal.fire({
+      title,
+      text,
+      icon: options?.icon ?? 'question',
+      showCancelButton: true,
+      showDenyButton: true,
+      confirmButtonText,
+      denyButtonText,
+      cancelButtonText: options?.cancelButtonText ?? 'Cancelar',
+      confirmButtonColor: '#2563eb',
+      denyButtonColor: '#0f766e',
+      cancelButtonColor: '#6b7280',
+      heightAuto: false,
+    });
+
+    if (result.isConfirmed) {
+      return 'confirm';
+    }
+
+    if (result.isDenied) {
+      return 'deny';
+    }
+
+    return null;
+  }
+
   private async fire(icon: SweetAlertIcon, title: string, text: string): Promise<void> {
     await Swal.fire({
       icon,

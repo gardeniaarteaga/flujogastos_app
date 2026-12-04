@@ -211,6 +211,7 @@ interface UpdateTransaccionPayload {
   comentario?: string | null;
   pagocompartido: boolean;
   titular_primera_cuota_pagada?: boolean;
+  aplicar_metodo_pago_a_pagadas?: boolean;
   cantidad_cuotas_titular: number;
   cuotas_titular: CuotaPayload[];
   participantes_detalle?: Array<{
@@ -4782,6 +4783,28 @@ export class ListadoTransaccionesPage implements OnInit {
       });
     } else {
       payload.participantes_detalle = undefined;
+    }
+
+    if (
+      this.hasAppliedPagosInEditor &&
+      this.selectedTransaccion &&
+      payload.id_metodo_pago !== this.selectedTransaccion.id_metodo_pago
+    ) {
+      const nuevaForma =
+        this.formasPago.find((item) => item.id_forma === payload.id_metodo_pago)?.nombre_forma ??
+        'la nueva forma de pago';
+      const alcance = await this.alerts.choose(
+        'Cambiar forma de pago',
+        `Esta transaccion tiene cuotas pagadas. Deseas aplicar "${nuevaForma}" a todas las cuotas (pagadas y pendientes) o solo a las cuotas pendientes?`,
+        'Solo pendientes',
+        'Todas las cuotas',
+      );
+
+      if (alcance === null) {
+        return;
+      }
+
+      payload.aplicar_metodo_pago_a_pagadas = alcance === 'deny';
     }
 
     this.saving = true;
