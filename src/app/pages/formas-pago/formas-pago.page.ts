@@ -657,9 +657,8 @@ export class FormasPagoPage implements OnInit {
     try {
       const formasResult = await this.loadCollection<FormaPago>(this.apiUrl);
 
-      this.formasPago = this.sortByText(
-        formasResult.data,
-        (item) => item.nombre_forma,
+      this.formasPago = [...formasResult.data].sort(
+        (left, right) => left.id_forma - right.id_forma,
       );
       this.currentPage = 1;
 
