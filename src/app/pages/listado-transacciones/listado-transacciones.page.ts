@@ -4083,8 +4083,14 @@ export class ListadoTransaccionesPage implements OnInit {
           montoParticipante,
           this.getEditorParticipanteMontoValidators(detalle.es_titular),
         ),
+        // Si el participante usa la misma forma de pago que la transaccion, queda como
+        // "Heredar del titular" para que siga cualquier cambio de forma de pago.
         id_metodo_pago: this.fb.control<number | null>(
-          detalle.id_metodo_pago ?? null,
+          this.resolveParticipanteMetodoPagoForEditor(
+            detalles,
+            detalle.id_participante,
+            transaccion.id_metodo_pago,
+          ),
         ),
         cuotas: this.createCuotasArray(cuotasParticipante, detalle.monto, detalle.total_cuotas),
       }));
@@ -4802,7 +4808,8 @@ export class ListadoTransaccionesPage implements OnInit {
     if (
       this.hasAppliedPagosInEditor &&
       this.selectedTransaccion &&
-      payload.id_metodo_pago !== this.selectedTransaccion.id_metodo_pago
+      (payload.id_metodo_pago !== this.selectedTransaccion.id_metodo_pago ||
+        this.hasCuotasConMetodoPagoDistinto(payload))
     ) {
       const nuevaForma =
         this.formasPago.find((item) => item.id_forma === payload.id_metodo_pago)?.nombre_forma ??
@@ -6562,6 +6569,62 @@ export class ListadoTransaccionesPage implements OnInit {
     }
 
     this.pagosDetalleGroupViews = Array.from(groups.values());
+  }
+
+  /**
+   * Indica si alguna cuota activa quedo con una forma de pago distinta a la que le
+   * corresponde segun el payload (p.ej. cuotas pagadas que conservaron la forma de pago
+   * anterior tras elegir "Solo pendientes").
+   */
+  private hasCuotasConMetodoPagoDistinto(payload: UpdateTransaccionPayload): boolean {
+    const metodoPorParticipante = new Map<number, number>(
+      (payload.participantes_detalle ?? [])
+        .filter((item) => item.id_metodo_pago)
+        .map((item) => [item.id_participante, item.id_metodo_pago as number]),
+    );
+
+    return this.editorDetallesOriginales.some((detalle) => {
+      if (detalle.id_estado === ESTADO_TRANSACCION_ANULADA_ID) {
+        return false;
+      }
+
+      const metodoEsperado = metodoPorParticipante.get(detalle.id_participante) ?? payload.id_metodo_pago;
+      return detalle.id_metodo_pago !== metodoEsperado;
+    });
+  }
+
+  /**
+   * Forma de pago propia del participante en el editor. Retorna null ("Heredar del
+   * titular") cuando alguna de sus cuotas activas usa la forma de pago de la transaccion,
+   * asi el participante sigue los cambios de forma de pago. Prioriza las cuotas sin pagos,
+   * porque las pagadas pueden conservar una forma de pago anterior.
+   */
+  private resolveParticipanteMetodoPagoForEditor(
+    detalles: ParticipanteDetalleListado[],
+    idParticipante: number,
+    metodoPagoTransaccion: number,
+  ): number | null {
+    const cuotas = detalles.filter(
+      (detalle) =>
+        detalle.id_participante === idParticipante &&
+        detalle.id_estado !== ESTADO_TRANSACCION_ANULADA_ID,
+    );
+
+    if (
+      cuotas.length === 0 ||
+      cuotas.some((detalle) => detalle.id_metodo_pago === metodoPagoTransaccion)
+    ) {
+      return null;
+    }
+
+    const cuotaReferencia =
+      cuotas.find(
+        (detalle) =>
+          this.toCents(Number(detalle.monto_pagado ?? 0)) === 0 &&
+          this.toCents(Number(detalle.interes_pagado ?? 0)) === 0,
+      ) ?? cuotas[0];
+
+    return cuotaReferencia.id_metodo_pago ?? null;
   }
 
   private summarizeDetallesForEditor(
