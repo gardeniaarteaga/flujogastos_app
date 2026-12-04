@@ -1489,12 +1489,15 @@
 
             <div class="field">
               <label for="edit_forma_pago">Forma de pago</label>
-              <select id="edit_forma_pago" formControlName="forma_pago" [disabled]="hasAppliedPagosInEditor" (change)="onFormaPagoChange(true)">
+              <select id="edit_forma_pago" formControlName="forma_pago" (change)="onFormaPagoChange(!hasAppliedPagosInEditor)">
                 <option [ngValue]="null">Seleccione una forma de pago</option>
                 <option *ngFor="let forma of formasPago" [ngValue]="forma.id_forma">
                   {{ forma.nombre_forma }}
                 </option>
               </select>
+              <small *ngIf="hasAppliedPagosInEditor" class="user-hint">
+                El cambio aplica solo a las cuotas pendientes; las cuotas con pagos conservan su forma de pago.
+              </small>
             </div>
 
             <div class="field">
