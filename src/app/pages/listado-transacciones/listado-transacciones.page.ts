@@ -1760,13 +1760,18 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   get estadosPagoEdicionDisponibles(): CatalogoEstadoTransaccion[] {
+    const estadoActualId = this.transaccionForm.controls.id_estado.value;
+
     return this.estadosTransaccion.filter((estado) => {
       const nombreEstado = estado.nombre_estado.trim().toUpperCase();
       return (
         nombreEstado === 'PENDIENTE' ||
         nombreEstado === 'PAGADO' ||
         nombreEstado === 'ANULADO' ||
-        nombreEstado === 'ANULADA'
+        nombreEstado === 'ANULADA' ||
+        // PAGO PARCIAL solo se muestra cuando es el estado vigente de la
+        // transaccion (cuotas pagadas y pendientes); no se elige manualmente.
+        (nombreEstado === 'PAGO PARCIAL' && estado.id_estado === estadoActualId)
       );
     });
   }
@@ -4509,7 +4514,9 @@ export class ListadoTransaccionesPage implements OnInit {
       return 'PAGADO';
     }
 
-    return 'PENDIENTE';
+    // Con cuotas pagadas y pendientes el estado es PAGO PARCIAL. Enviar PENDIENTE
+    // haria que el API reactive la transaccion y limpie los pagos aplicados.
+    return hayPagados ? 'PAGO PARCIAL' : 'PENDIENTE';
   }
 
   private resolveIncomeEstadoNameForEdit(): string {
@@ -4525,6 +4532,13 @@ export class ListadoTransaccionesPage implements OnInit {
 
     if (detalles.every((detalle) => detalle.saldoPendienteCentavos === 0)) {
       return 'PAGADO';
+    }
+
+    if (
+      this.hasAppliedPagosInEditor &&
+      detalles.some((detalle) => detalle.montoPagadoTotalCentavos > 0)
+    ) {
+      return 'PAGO PARCIAL';
     }
 
     return 'PENDIENTE';
