@@ -43,7 +43,11 @@ const OTHER_MAINTENANCE_ROUTES = [
   '/tipo-producto',
 ];
 
-const REPORTES_ROUTES = ['/reportes/analisis-financiero', '/reportes/gastos-por-categoria'];
+const REPORTES_ROUTES = [
+  '/reportes/analisis-financiero',
+  '/reportes/gastos-por-categoria',
+  '/reportes/plan-deudas',
+];
 
 type SidebarGroup = 'resumen' | 'maintenance' | 'reportes';
 

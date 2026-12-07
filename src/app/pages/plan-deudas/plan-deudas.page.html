@@ -1,0 +1,335 @@
+<div class="module-page plan-deudas-page" [class.sidebar-collapsed]="sidebarCollapsed">
+  <aside class="sidebar" appSidebar [(collapsed)]="sidebarCollapsed"></aside>
+
+  <main class="content">
+    <app-session-strip></app-session-strip>
+
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Reportes</p>
+        <h2>Plan Libre de Deudas</h2>
+      </div>
+      <button type="button" class="secondary-button" (click)="loadData()" [disabled]="loading">
+        {{ loading ? 'Analizando...' : 'Actualizar analisis' }}
+      </button>
+    </header>
+
+    <section *ngIf="errorMessage" class="panel state-panel state-panel-error">
+      <strong>Ocurrio un problema</strong>
+      <p>{{ errorMessage }}</p>
+    </section>
+
+    <p *ngIf="loading && tarjetas.length === 0" class="empty-text">Analizando tus tarjetas de credito...</p>
+
+    <ng-container *ngIf="!loading || tarjetas.length > 0">
+      <!-- Resumen ejecutivo -->
+      <section class="panel summary-panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Diagnostico general</p>
+            <h3>Resumen ejecutivo</h3>
+          </div>
+          <span class="risk-badge" [ngClass]="'risk-' + riesgoGeneral">{{ riskLabel(riesgoGeneral) }}</span>
+        </div>
+
+        <p class="summary-text">{{ resumenEjecutivo }}</p>
+
+        <div class="kpi-grid" *ngIf="tarjetas.length > 0">
+          <div class="kpi">
+            <span>Deuda total en tarjetas</span>
+            <strong>{{ money(deudaTotal) }}</strong>
+          </div>
+          <div class="kpi kpi-good">
+            <span>Pago para no generar intereses</span>
+            <strong>{{ money(contadoTotal) }}</strong>
+          </div>
+          <div class="kpi">
+            <span>Pago minimo total</span>
+            <strong>{{ money(minimoTotal) }}</strong>
+          </div>
+          <div class="kpi kpi-bad">
+            <span>Intereses y cargos del ultimo estado</span>
+            <strong>{{ money(interesesYCargosUltimoMes) }}</strong>
+          </div>
+          <div class="kpi kpi-bad">
+            <span>Costo diario de la deuda</span>
+            <strong>{{ money(costoDiarioTotal) }}</strong>
+          </div>
+          <div class="kpi">
+            <span>Tasa promedio ponderada</span>
+            <strong>{{ percent(tasaPromedioPonderada) }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Plan de pago -->
+      <section class="panel" *ngIf="tarjetasConSaldo.length > 0">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Estrategia</p>
+            <h3>Plan de pago para ir abonando a capital</h3>
+          </div>
+        </div>
+
+        <div class="budget-row">
+          <div class="field budget-field">
+            <label for="presupuesto">¿Cuanto puedes destinar al mes para pagar tus tarjetas?</label>
+            <input
+              id="presupuesto"
+              type="number"
+              min="0"
+              step="1"
+              [ngModel]="presupuestoMensual"
+              (ngModelChange)="onPresupuestoChange($event)"
+            />
+          </div>
+          <div class="budget-shortcuts">
+            <span>Sugerencias:</span>
+            <button type="button" class="chip-button" (click)="usarPresupuestoSugerido(1.25)">Minimo + 25%</button>
+            <button type="button" class="chip-button" (click)="usarPresupuestoSugerido(1.5)">Minimo + 50%</button>
+            <button type="button" class="chip-button" (click)="usarPresupuestoSugerido(2)">El doble del minimo</button>
+          </div>
+        </div>
+
+        <div *ngIf="presupuestoInsuficiente" class="alert alert-danger">
+          Tu presupuesto es menor que la suma de pagos minimos ({{ money(minimoTotal) }}). Asi caerias en mora. Antes de
+          atrasarte, contacta a los bancos para pedir una reestructuracion o revisa las alternativas legales de abajo.
+        </div>
+
+        <div class="strategy-grid">
+          <article class="strategy-card strategy-bad" *ngIf="soloMinimos">
+            <p class="strategy-kicker">Escenario actual</p>
+            <h4>Pagar solo el minimo</h4>
+            <dl>
+              <dt>Tiempo para salir</dt>
+              <dd>{{ formatMeses(soloMinimos.meses) }}</dd>
+              <dt>Intereses totales</dt>
+              <dd>{{ money(soloMinimos.intereses) }}</dd>
+            </dl>
+            <p class="strategy-note">Es la opcion mas cara: el banco gana el maximo de intereses.</p>
+          </article>
+
+          <article class="strategy-card" *ngIf="avalancha" [class.recommended]="planRecomendado === 'avalancha'">
+            <span class="recommended-pill" *ngIf="planRecomendado === 'avalancha'">Recomendado</span>
+            <p class="strategy-kicker">Metodo avalancha</p>
+            <h4>Primero la tasa mas alta</h4>
+            <dl>
+              <dt>Tiempo para salir</dt>
+              <dd>{{ formatMeses(avalancha.meses) }}</dd>
+              <dt>Intereses totales</dt>
+              <dd>{{ money(avalancha.intereses) }}</dd>
+            </dl>
+            <p class="strategy-note">
+              Paga el minimo en todas y todo el extra a la tarjeta con mayor tasa. Es la que menos intereses paga.
+            </p>
+          </article>
+
+          <article class="strategy-card" *ngIf="bolaNieve" [class.recommended]="planRecomendado === 'bola'">
+            <span class="recommended-pill" *ngIf="planRecomendado === 'bola'">Recomendado</span>
+            <p class="strategy-kicker">Metodo bola de nieve</p>
+            <h4>Primero el saldo mas pequeño</h4>
+            <dl>
+              <dt>Tiempo para salir</dt>
+              <dd>{{ formatMeses(bolaNieve.meses) }}</dd>
+              <dt>Intereses totales</dt>
+              <dd>{{ money(bolaNieve.intereses) }}</dd>
+            </dl>
+            <p class="strategy-note">
+              Paga el minimo en todas y todo el extra a la deuda mas pequeña. Liquidas tarjetas antes y eso motiva a seguir.
+            </p>
+          </article>
+        </div>
+
+        <div class="table-wrap" *ngIf="avalancha && bolaNieve">
+          <table>
+            <thead>
+              <tr>
+                <th>Tarjeta</th>
+                <th class="num">Tasa anual</th>
+                <th class="num">Saldo</th>
+                <th class="num">Pago minimo</th>
+                <th class="num">Pago sugerido<br />(avalancha)</th>
+                <th class="num">Pago sugerido<br />(bola de nieve)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let t of avalancha.orden; let i = index">
+                <td>
+                  <strong>{{ i + 1 }}. {{ t.nombre }}</strong>
+                  <small class="muted">{{ t.entidad }}</small>
+                </td>
+                <td class="num">{{ percent(t.tasaAnual) }}</td>
+                <td class="num">{{ money(t.saldoTotal) }}</td>
+                <td class="num">{{ money(t.pagoMinimo) }}</td>
+                <td class="num highlight">{{ money(asignacionDe(avalancha, t.id)) }}</td>
+                <td class="num">{{ money(asignacionDe(bolaNieve, t.id)) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">
+          Los meses y los intereses son estimaciones: suponen que no haces compras nuevas, que la tasa no cambia y que el
+          pago minimo se mantiene como el mismo porcentaje del saldo. Cuando liquides una tarjeta, pasa su pago a la siguiente
+          de la lista.
+        </p>
+      </section>
+
+      <!-- Analisis por tarjeta -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Analisis individual</p>
+            <h3>Tus tarjetas de credito</h3>
+          </div>
+          <span class="pill">{{ tarjetas.length }} tarjeta(s)</span>
+        </div>
+
+        <div *ngIf="tarjetas.length === 0" class="empty-box">
+          No hay tarjetas de credito activas a tu nombre. Registralas en <strong>Mantenimiento &gt; Formas de pago</strong> con
+          el tipo de producto "Tarjeta de credito".
+        </div>
+
+        <div class="cards-grid">
+          <article *ngFor="let t of tarjetas" class="card-analysis" [ngClass]="'border-' + t.riesgo">
+            <header class="card-analysis-header">
+              <div>
+                <h4>{{ t.nombre }}</h4>
+                <span class="muted">{{ t.entidad }}</span>
+              </div>
+              <span class="risk-badge" [ngClass]="'risk-' + t.riesgo">{{ riskLabel(t.riesgo) }}</span>
+            </header>
+
+            <div class="metric-grid">
+              <div>
+                <span>Saldo total</span>
+                <strong>{{ money(t.saldoTotal) }}</strong>
+              </div>
+              <div>
+                <span>Para no generar intereses</span>
+                <strong class="text-good">{{ money(t.saldoContado) }}</strong>
+              </div>
+              <div>
+                <span>Pago minimo</span>
+                <strong>{{ money(t.pagoMinimo) }}</strong>
+              </div>
+              <div>
+                <span>Tasa anual {{ t.tasaFuente === 'estimada' ? '(estimada)' : '' }}</span>
+                <strong>{{ percent(t.tasaAnual) }}</strong>
+              </div>
+              <div>
+                <span>Dia de corte</span>
+                <strong class="text-blue">{{ t.diaCorte ?? '-' }}</strong>
+              </div>
+              <div>
+                <span>Dia limite de pago</span>
+                <strong class="text-bad">{{ t.diaLimite ?? '-' }}</strong>
+              </div>
+              <div>
+                <span>Interes del ultimo estado</span>
+                <strong>{{ money(t.interesCobrado) }}</strong>
+              </div>
+              <div>
+                <span>Solo pagando el minimo</span>
+                <strong>{{ t.saldoTotal > 0 ? formatMeses(t.soloMinimo.meses) : '-' }}</strong>
+              </div>
+            </div>
+
+            <div class="list-block" *ngIf="t.riesgos.length > 0">
+              <p class="list-title list-title-bad">Riesgos detectados</p>
+              <ul>
+                <li *ngFor="let r of t.riesgos">{{ r }}</li>
+              </ul>
+            </div>
+
+            <div class="list-block" *ngIf="t.soluciones.length > 0">
+              <p class="list-title list-title-good">Soluciones recomendadas</p>
+              <ul>
+                <li *ngFor="let s of t.soluciones">{{ s }}</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Marco legal -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Salidas legales</p>
+            <h3>Alternativas legales en {{ pais.nombre }}</h3>
+          </div>
+        </div>
+
+        <div class="legal-grid">
+          <div class="legal-item">
+            <span>Supervisor financiero</span>
+            <strong>{{ pais.regulador }}</strong>
+          </div>
+          <div class="legal-item">
+            <span>Proteccion al consumidor</span>
+            <strong>{{ pais.consumidor }}</strong>
+          </div>
+        </div>
+
+        <div class="alert alert-info">{{ pais.referenciaTasa }}</div>
+
+        <div class="two-columns">
+          <div class="list-block">
+            <p class="list-title">Marco legal que te protege</p>
+            <ul>
+              <li *ngFor="let ley of pais.leyes">{{ ley }}</li>
+            </ul>
+          </div>
+          <div class="list-block">
+            <p class="list-title list-title-good">Alternativas para salir de la deuda</p>
+            <ol>
+              <li *ngFor="let alternativa of pais.alternativas">{{ alternativa }}</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="alert alert-warning">
+          Desconfia de empresas que prometen "borrar" tu historial o liquidar tus deudas a cambio de un pago por adelantado.
+          Ninguna empresa puede eliminar informacion verdadera de tu historial de credito.
+        </div>
+      </section>
+
+      <!-- Estandares -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Buenas practicas</p>
+            <h3>Estandares financieros internacionales</h3>
+          </div>
+        </div>
+        <div class="reference-grid">
+          <article *ngFor="let item of estandares" class="reference-card">
+            <h4>{{ item.titulo }}</h4>
+            <p>{{ item.detalle }}</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Libros -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Lecturas recomendadas</p>
+            <h3>Lo que enseñan los libros más vendidos sobre deudas</h3>
+          </div>
+        </div>
+        <div class="reference-grid">
+          <article *ngFor="let libro of libros" class="reference-card book-card">
+            <h4>{{ libro.titulo }}</h4>
+            <p>{{ libro.detalle }}</p>
+          </article>
+        </div>
+      </section>
+
+      <p class="disclaimer">
+        Este reporte es orientativo y se calcula con los datos registrados en la aplicacion. No sustituye la asesoria de un
+        profesional financiero o de un abogado. Verifica tasas y condiciones con tu banco y con el regulador de tu pais.
+      </p>
+    </ng-container>
+  </main>
+</div>

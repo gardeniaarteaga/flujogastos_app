@@ -1,0 +1,360 @@
+:host {
+  display: block;
+  min-height: 100dvh;
+}
+
+.plan-deudas-page .content > .panel {
+  margin-bottom: 1rem;
+}
+
+.summary-text {
+  margin: 0 0 1rem;
+  color: var(--color-heading);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+/* Riesgo */
+.risk-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.risk-bajo { background: #e5f7ee; color: #1f8a55; }
+.risk-moderado { background: #fff5db; color: #a77600; }
+.risk-alto { background: #ffe9dc; color: #c4500f; }
+.risk-critico { background: #fde4ea; color: #b4183f; }
+
+/* KPIs */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+}
+
+.kpi {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface-soft);
+}
+
+.kpi span {
+  font-size: 0.75rem;
+  color: var(--color-text-soft);
+}
+
+.kpi strong {
+  font-size: 1.15rem;
+  color: var(--color-heading);
+}
+
+.kpi-good strong { color: #1f8a55; }
+.kpi-bad strong { color: #dc2626; }
+
+/* Presupuesto */
+.budget-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.budget-field {
+  min-width: 260px;
+  flex: 0 1 340px;
+}
+
+.budget-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--color-text-soft);
+}
+
+.chip-button {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--color-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-button:hover {
+  background: var(--color-primary-soft);
+}
+
+/* Alertas */
+.alert {
+  margin: 0.75rem 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.65rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.alert-danger { background: #fde4ea; color: #9f1239; }
+.alert-info { background: var(--color-primary-soft); color: #1e3a8a; }
+.alert-warning { background: #fff5db; color: #8a5a00; }
+
+/* Estrategias */
+.strategy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.strategy-card {
+  position: relative;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.85rem;
+  background: #ffffff;
+}
+
+.strategy-card.recommended {
+  border: 2px solid var(--color-primary);
+  box-shadow: 0 0.5rem 1.2rem rgba(63, 106, 216, 0.12);
+}
+
+.strategy-bad {
+  background: #fff7f8;
+}
+
+.strategy-kicker {
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-soft);
+}
+
+.strategy-card h4 {
+  margin: 0.2rem 0 0.6rem;
+  color: var(--color-heading);
+}
+
+.strategy-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 0.75rem;
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+.strategy-card dt { color: var(--color-text-soft); }
+.strategy-card dd { margin: 0; font-weight: 700; color: var(--color-heading); text-align: right; }
+
+.strategy-note {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.recommended-pill {
+  position: absolute;
+  top: -0.65rem;
+  right: 0.8rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* Tabla */
+.table-wrap td small.muted {
+  display: block;
+}
+
+.table-wrap th.num,
+.table-wrap td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table-wrap td.highlight {
+  color: var(--color-primary-strong);
+  font-weight: 700;
+}
+
+.hint {
+  margin: 0.6rem 0 0;
+  font-size: 0.78rem;
+  color: var(--color-text-soft);
+  line-height: 1.5;
+}
+
+.muted {
+  color: var(--color-text-soft);
+  font-size: 0.8rem;
+}
+
+/* Tarjetas */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1rem;
+}
+
+.card-analysis {
+  display: grid;
+  align-content: start;
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-left-width: 5px;
+  border-radius: 0.85rem;
+  background: #ffffff;
+}
+
+.border-bajo { border-left-color: #3ac47d; }
+.border-moderado { border-left-color: #f7b924; }
+.border-alto { border-left-color: #f2793a; }
+.border-critico { border-left-color: #d92550; }
+
+.card-analysis-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.card-analysis-header h4 {
+  margin: 0;
+  color: var(--color-heading);
+}
+
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.9rem;
+  padding: 0.75rem;
+  border-radius: 0.65rem;
+  background: var(--color-surface-soft);
+}
+
+.metric-grid div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.metric-grid span {
+  font-size: 0.72rem;
+  color: var(--color-text-soft);
+}
+
+.metric-grid strong {
+  font-size: 0.92rem;
+  color: var(--color-heading);
+}
+
+.text-good { color: #1f8a55 !important; }
+.text-blue { color: #2563eb !important; }
+.text-bad { color: #dc2626 !important; }
+
+.list-block ul,
+.list-block ol {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.list-title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-heading);
+}
+
+.list-title-bad { color: #dc2626; }
+.list-title-good { color: #1f8a55; }
+
+/* Legal y referencias */
+.legal-grid,
+.two-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.legal-item {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.65rem;
+  background: var(--color-surface-soft);
+}
+
+.legal-item span {
+  font-size: 0.72rem;
+  color: var(--color-text-soft);
+}
+
+.legal-item strong {
+  font-size: 0.88rem;
+  color: var(--color-heading);
+}
+
+.reference-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.75rem;
+}
+
+.reference-card {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: #ffffff;
+}
+
+.reference-card h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9rem;
+  color: var(--color-heading);
+}
+
+.reference-card p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.book-card {
+  border-top: 3px solid var(--color-primary);
+}
+
+.disclaimer {
+  margin: 0 0 2rem;
+  font-size: 0.75rem;
+  color: var(--color-text-soft);
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .cards-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -9,10 +9,6 @@
       <div>
         <p class="eyebrow">Mantenimiento</p>
         <h2>Formas de Pago</h2>
-        <p class="lead">
-          Gestiona la tabla <strong>metodos_pago</strong> usando entidades financieras y tipos de producto
-          existentes o registrando nuevos desde la misma pantalla.
-        </p>
       </div>
       <button type="button" class="secondary-button" (click)="cancelEdit()">Nueva forma de pago</button>
     </header>
@@ -347,9 +343,11 @@
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Forma de pago</th>
-                <th>Entidad financiera</th>
-                <th>Tipo producto</th>
+                <th>Forma<br />de pago</th>
+                <th>Entidad<br />financiera</th>
+                <th>Tipo<br />producto</th>
+                <th class="th-center">Fecha<br />de corte</th>
+                <th class="th-center">Fecha limite<br />de pago</th>
                 <th>Estado</th>
                 <th>Acciones</th>
               </tr>
@@ -360,6 +358,8 @@
                 <td>{{ forma.nombre_forma }}</td>
                 <td>{{ forma.entidad_financiera.nombre_entidad }}</td>
                 <td>{{ forma.tipo_producto.nombre_tipo }}</td>
+                <td class="fecha-corte-cell">{{ forma.dia_corte ?? '-' }}</td>
+                <td class="fecha-limite-cell">{{ forma.dia_ultimo_pago ?? '-' }}</td>
                 <td>
                   <span class="status" [ngClass]="forma.estado ? 'active' : 'inactive'">
                     {{ forma.estado ? 'Activo' : 'Inactivo' }}

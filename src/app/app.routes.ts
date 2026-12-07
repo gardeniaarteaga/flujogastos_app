@@ -113,6 +113,11 @@ export const routes: Routes = [
     },
     loadComponent: loadGastosPorCategoriaPage,
   },
+  {
+    path: 'reportes/plan-deudas',
+    loadComponent: () =>
+      import('./pages/plan-deudas/plan-deudas.page').then((module) => module.PlanDeudasPage),
+  },
   { path: 'categorias', loadComponent: loadCategoriasPage },
   { path: 'subcategorias', loadComponent: loadSubcategoriasPage },
   { path: 'formas-pago', loadComponent: loadFormasPagoPage },
