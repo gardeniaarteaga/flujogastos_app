@@ -5586,6 +5586,34 @@ export class ListadoTransaccionesPage implements OnInit {
     );
   }
 
+  /**
+   * Indica si la transaccion del modal de detalle genera intereses: la forma de pago debe
+   * calcular intereses y la transaccion no debe estar marcada como cuotas sin intereses.
+   */
+  getDetailModalCalculaInteres(): { calcula: boolean; motivo: string } {
+    const transaccion = this.detailModalTransaccion;
+    if (!transaccion) {
+      return { calcula: false, motivo: '' };
+    }
+
+    const cuotaUsuario = this.getDetailModalCurrentUserCuotas()[0];
+    const idMetodo = Number(cuotaUsuario?.id_metodo_pago ?? transaccion.id_metodo_pago);
+    const formaPago = this.formasPago.find((item) => item.id_forma === idMetodo) ?? null;
+
+    if (transaccion.cuotas_sin_intereses) {
+      return { calcula: false, motivo: 'Cuotas sin intereses' };
+    }
+    if (formaPago?.calcula_interes !== true) {
+      return { calcula: false, motivo: 'La forma de pago no genera intereses' };
+    }
+
+    const tasa = Number(transaccion.tasa_interes_anual ?? formaPago.tasa_anual);
+    return {
+      calcula: true,
+      motivo: Number.isFinite(tasa) && tasa > 0 ? `Tasa anual ${tasa.toFixed(2)}%` : 'Segun la forma de pago',
+    };
+  }
+
   getPaymentModalMetodoPago(): string {
     const detalles = this.getParticipantesDetalleSafe(this.paymentModalTransaccion);
     const participantesUnicos = new Set(detalles.map((detalle) => detalle.id_participante));

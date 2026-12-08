@@ -11,7 +11,6 @@ import { SessionStripComponent } from '../../shared/session-strip/session-strip.
 import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 import {
   CountryDebtProfile,
-  ESTANDARES_FINANCIEROS,
   resolveCountryProfile,
 } from './plan-deudas.data';
 
@@ -53,6 +52,7 @@ export interface TarjetaAnalisis {
   interesCobrado: number;
   interesBonificable: number;
   cargos: number;
+  compras: number;
   pagosRealizados: number;
   interesMensualEstimado: number;
   costoDiario: number;
@@ -84,46 +84,6 @@ interface PlanResultado {
 
 const MAX_MESES = 600;
 
-const MESES_CORTOS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-
-export interface FlujoMes {
-  clave: number;
-  etiqueta: string;
-  etiquetaLarga: string;
-  compras: number;
-  intereses: number;
-  cargos: number;
-  pagos: number;
-  saldo: number;
-}
-
-interface FlujoBarra {
-  x: number;
-  ancho: number;
-  yCompras: number;
-  hCompras: number;
-  yIntereses: number;
-  hIntereses: number;
-  yPagos: number;
-  hPagos: number;
-  xPagos: number;
-  centro: number;
-}
-
-export interface FlujoChart {
-  ancho: number;
-  alto: number;
-  izquierda: number;
-  derecha: number;
-  arriba: number;
-  abajo: number;
-  grupo: number;
-  ticks: { y: number; label: string }[];
-  barras: FlujoBarra[];
-  lineaSaldo: string;
-  puntosSaldo: { x: number; y: number }[];
-}
-
 @Component({
   selector: 'app-plan-deudas-page',
   imports: [NgIf, NgFor, NgClass, FormsModule, SessionStripComponent, AppSidebarComponent],
@@ -137,7 +97,6 @@ export class PlanDeudasPage implements OnInit {
   private readonly currentUserId = getCurrentUserId();
   private readonly presupuestoKey = `flujo-gastos.plan-deudas.presupuesto.${this.currentUserId}`;
 
-  readonly estandares = ESTANDARES_FINANCIEROS;
   readonly userProfile = loadUserProfile();
   readonly pais: CountryDebtProfile = resolveCountryProfile(this.userProfile.country);
 
@@ -146,20 +105,14 @@ export class PlanDeudasPage implements OnInit {
   errorMessage = '';
 
   tarjetas: TarjetaAnalisis[] = [];
+  /** Forma de pago seleccionada en el grafico de movimientos ('todas' = general). */
+  movimientosTarjeta: number | 'todas' = 'todas';
   presupuestoMensual: number | null = null;
 
   avalancha: PlanResultado | null = null;
   bolaNieve: PlanResultado | null = null;
   soloMinimos: PlanResultado | null = null;
 
-  // Grafico de cargos vs pagos por tarjeta
-  private estadosTarjetas: EstadoCuenta[] = [];
-  chartTarjeta: number | 'todas' = 'todas';
-  chartMeses = 12;
-  readonly opcionesMeses = [6, 12, 24];
-  flujo: FlujoMes[] = [];
-  flujoChart: FlujoChart | null = null;
-  hoverIndex: number | null = null;
 
   ngOnInit(): void {
     void this.loadData();
@@ -286,15 +239,8 @@ export class PlanDeudasPage implements OnInit {
         .map((forma) => this.analyzeCard(forma, ultimoEstado.get(forma.id_forma) ?? null))
         .sort((a, b) => b.riesgoPuntos - a.riesgoPuntos || b.saldoTotal - a.saldoTotal);
 
-      const idsTarjetas = new Set(this.tarjetas.map((t) => t.id));
-      this.estadosTarjetas = (estados ?? []).filter((e) => idsTarjetas.has(e.id_metodo_pago));
-      if (this.chartTarjeta !== 'todas' && !idsTarjetas.has(this.chartTarjeta)) {
-        this.chartTarjeta = 'todas';
-      }
-
       this.initPresupuesto();
       this.recalcularPlanes();
-      this.buildFlujo();
     } finally {
       this.loading = false;
       this.cdr.detectChanges();
@@ -313,45 +259,27 @@ export class PlanDeudasPage implements OnInit {
     this.onPresupuestoChange(Math.ceil(this.minimoTotal * factor));
   }
 
-  onChartTarjetaChange(value: number | 'todas'): void {
-    this.chartTarjeta = value === 'todas' ? 'todas' : Number(value);
-    this.buildFlujo();
+  onMovimientosTarjetaChange(value: number | 'todas'): void {
+    this.movimientosTarjeta = value === 'todas' ? 'todas' : Number(value);
   }
 
-  setChartMeses(meses: number): void {
-    this.chartMeses = meses;
-    this.buildFlujo();
-  }
-
-  get flujoHover(): FlujoMes | null {
-    return this.hoverIndex === null ? null : (this.flujo[this.hoverIndex] ?? null);
-  }
-
-  get flujoTotales(): { gastos: number; pagos: number; cobertura: number | null; variacionSaldo: number | null } {
-    const gastos = this.sum(this.flujo.map((m) => m.compras + m.intereses + m.cargos));
-    const pagos = this.sum(this.flujo.map((m) => m.pagos));
-    const primero = this.flujo[0];
-    const ultimo = this.flujo[this.flujo.length - 1];
-    return {
-      gastos,
-      pagos,
-      cobertura: gastos > 0 ? (pagos / gastos) * 100 : null,
-      variacionSaldo: primero && ultimo && this.flujo.length > 1 ? ultimo.saldo - primero.saldo : null,
-    };
-  }
-
-  tooltipLeft(): number {
-    if (!this.flujoChart || this.hoverIndex === null) return 0;
-    const barra = this.flujoChart.barras[this.hoverIndex];
-    return (barra.centro / this.flujoChart.ancho) * 100;
-  }
-
-  moneyCompact(value: number): string {
-    const abs = Math.abs(value);
-    const sign = value < 0 ? '-' : '';
-    if (abs >= 1_000_000) return `${sign}${this.pais.moneda}${(abs / 1_000_000).toFixed(1)}M`;
-    if (abs >= 1_000) return `${sign}${this.pais.moneda}${(abs / 1_000).toFixed(abs >= 10_000 ? 0 : 1)}k`;
-    return `${sign}${this.pais.moneda}${abs.toFixed(0)}`;
+  /** Barras del grafico de movimientos del ultimo estado de cuenta (pagado, compras, intereses). */
+  get movimientos(): { label: string; valor: number; pct: number; clase: string }[] {
+    const seleccion =
+      this.movimientosTarjeta === 'todas'
+        ? this.tarjetas
+        : this.tarjetas.filter((t) => t.id === this.movimientosTarjeta);
+    const items = [
+      { label: 'Pagado', valor: this.sum(seleccion.map((t) => t.pagosRealizados)), clase: 'bar-pagado' },
+      { label: 'Compras y debitos', valor: this.sum(seleccion.map((t) => t.compras)), clase: 'bar-compras' },
+      {
+        label: 'Intereses y comisiones',
+        valor: this.sum(seleccion.map((t) => t.interesCobrado + t.cargos)),
+        clase: 'bar-intereses',
+      },
+    ];
+    const max = Math.max(...items.map((i) => i.valor), 0);
+    return items.map((i) => ({ ...i, pct: max > 0 ? (i.valor / max) * 100 : 0 }));
   }
 
   money(value: number | null | undefined): string {
@@ -406,6 +334,10 @@ export class PlanDeudasPage implements OnInit {
     const interesBonificable = Math.max(0, n(estado?.interes_corriente_bonificable));
     const cargos = Math.max(0, n(estado?.recargos_comisiones));
     const pagosRealizados = Math.max(0, n(estado?.pagos_acreditaciones));
+    const compras = Math.max(
+      0,
+      n(estado?.compras_retiros) + n(estado?.debitos) + n(estado?.cuota_extrafinanciamiento) + n(estado?.cuota_infrafinanciamiento),
+    );
     const saldoAnterior =
       n(estado?.saldo_anterior_capital) +
       n(estado?.saldo_anterior_intereses) +
@@ -453,6 +385,7 @@ export class PlanDeudasPage implements OnInit {
       interesCobrado,
       interesBonificable,
       cargos,
+      compras,
       pagosRealizados,
       interesMensualEstimado,
       costoDiario,
@@ -701,121 +634,6 @@ export class PlanDeudasPage implements OnInit {
       return saldo / meses;
     }
     return (saldo * tasaMensual) / (1 - Math.pow(1 + tasaMensual, -meses));
-  }
-
-  // ---------------------------------------------------------------------------
-  // Grafico de flujo: cargos (gastos) vs pagos (ingresos a la tarjeta) y saldo
-  // ---------------------------------------------------------------------------
-
-  private buildFlujo(): void {
-    this.hoverIndex = null;
-    const n = (v: unknown) => {
-      const parsed = Number(v);
-      return Number.isFinite(parsed) ? parsed : 0;
-    };
-
-    const estados = this.estadosTarjetas.filter(
-      (e) => this.chartTarjeta === 'todas' || e.id_metodo_pago === this.chartTarjeta,
-    );
-
-    const porMes = new Map<number, FlujoMes>();
-    for (const e of estados) {
-      const clave = e.anio * 100 + e.mes;
-      const mes =
-        porMes.get(clave) ??
-        ({
-          clave,
-          etiqueta: `${MESES_CORTOS[e.mes - 1] ?? e.mes} ${String(e.anio).slice(-2)}`,
-          etiquetaLarga: `${MESES_CORTOS[e.mes - 1] ?? e.mes} ${e.anio}`,
-          compras: 0,
-          intereses: 0,
-          cargos: 0,
-          pagos: 0,
-          saldo: 0,
-        } as FlujoMes);
-      mes.compras += Math.max(
-        0,
-        n(e.compras_retiros) + n(e.debitos) + n(e.cuota_extrafinanciamiento) + n(e.cuota_infrafinanciamiento),
-      );
-      mes.intereses += Math.max(0, n(e.interes_corriente));
-      mes.cargos += Math.max(0, n(e.recargos_comisiones));
-      mes.pagos += Math.max(0, n(e.pagos_acreditaciones) + n(e.devoluciones));
-      const saldoSuma = Math.max(0, n(e.saldo_contado)) + Math.max(0, n(e.saldo_a_plazos));
-      mes.saldo += saldoSuma > 0 ? saldoSuma : Math.max(0, n(e.total_deuda));
-      porMes.set(clave, mes);
-    }
-
-    this.flujo = [...porMes.values()].sort((a, b) => a.clave - b.clave).slice(-this.chartMeses);
-    this.flujoChart = this.flujo.length > 0 ? this.buildFlujoChart(this.flujo) : null;
-  }
-
-  private buildFlujoChart(meses: FlujoMes[]): FlujoChart {
-    const ancho = 760;
-    const alto = 300;
-    const izquierda = 64;
-    const derecha = 16;
-    const arriba = 16;
-    const abajo = 36;
-    const plotW = ancho - izquierda - derecha;
-    const plotH = alto - arriba - abajo;
-
-    const maxValor = Math.max(
-      1,
-      ...meses.map((m) => Math.max(m.compras + m.intereses + m.cargos, m.pagos, m.saldo)),
-    );
-    const paso = this.niceStep(maxValor / 4);
-    const tope = Math.ceil(maxValor / paso) * paso;
-    const y = (v: number) => arriba + plotH - (v / tope) * plotH;
-
-    const ticks: { y: number; label: string }[] = [];
-    for (let v = 0; v <= tope + 0.0001; v += paso) {
-      ticks.push({ y: y(v), label: this.moneyCompact(v) });
-    }
-
-    const grupo = plotW / meses.length;
-    const ancho1 = Math.min(26, grupo * 0.32);
-    const barras: FlujoBarra[] = meses.map((m, i) => {
-      const centro = izquierda + grupo * i + grupo / 2;
-      const x = centro - ancho1 - 2;
-      const hCompras = plotH * (m.compras / tope);
-      const hIntereses = plotH * ((m.intereses + m.cargos) / tope);
-      const hPagos = plotH * (m.pagos / tope);
-      return {
-        x,
-        ancho: ancho1,
-        yCompras: arriba + plotH - hCompras,
-        hCompras,
-        yIntereses: arriba + plotH - hCompras - hIntereses,
-        hIntereses,
-        xPagos: centro + 2,
-        yPagos: arriba + plotH - hPagos,
-        hPagos,
-        centro,
-      };
-    });
-
-    const puntosSaldo = meses.map((m, i) => ({ x: barras[i].centro, y: y(m.saldo) }));
-
-    return {
-      ancho,
-      alto,
-      izquierda,
-      derecha,
-      arriba,
-      abajo,
-      grupo,
-      ticks,
-      barras,
-      lineaSaldo: puntosSaldo.map((p) => `${p.x},${p.y}`).join(' '),
-      puntosSaldo,
-    };
-  }
-
-  private niceStep(raw: number): number {
-    const exp = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1))));
-    const f = raw / exp;
-    const nice = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
-    return nice * exp;
   }
 
   // ---------------------------------------------------------------------------

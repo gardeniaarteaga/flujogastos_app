@@ -1,6 +1,7 @@
 import { DecimalPipe, NgClass, NgFor, NgIf } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError, firstValueFrom, of, timeout } from 'rxjs';
 
@@ -15,6 +16,19 @@ import {
   EstadoCuentaService,
 } from '../../shared/services/estado-cuenta.service';
 import { getCurrentUserId } from '../../shared/user-profile';
+
+const FORMA_PAGO_COLORES = [
+  '#2563eb',
+  '#f97316',
+  '#0f766e',
+  '#7c3aed',
+  '#dc2626',
+  '#ca8a04',
+  '#db2777',
+  '#0891b2',
+  '#4d7c0f',
+  '#9333ea',
+];
 
 interface FormaPagoOption {
   id_forma: number;
@@ -108,8 +122,61 @@ export class EstadoCuentaPage implements OnInit {
     pago_minimo: this.fb.control(0, [Validators.required]),
   });
 
+  private readonly destroyRef = inject(DestroyRef);
+
+  /** Texto que indica que el periodo se sugirio automaticamente segun el historial. */
+  periodoSugeridoHint = '';
+
   ngOnInit(): void {
     void this.loadData();
+
+    this.estadoCuentaForm.controls.id_metodo_pago.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((idMetodoPago) => this.sugerirPeriodoPendiente(idMetodoPago));
+
+    this.estadoCuentaForm.controls.mes.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => (this.periodoSugeridoHint = ''));
+    this.estadoCuentaForm.controls.anio.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => (this.periodoSugeridoHint = ''));
+  }
+
+  /** Color fijo por forma de pago (segun su posicion en el filtro). */
+  getFormaPagoColor(idMetodoPago: number): string {
+    const index = this.formasPagoConHistorial.findIndex((item) => item.id_metodo_pago === idMetodoPago);
+    const position = index >= 0 ? index : Math.abs(idMetodoPago);
+    return FORMA_PAGO_COLORES[position % FORMA_PAGO_COLORES.length];
+  }
+
+  /**
+   * Al elegir una forma de pago (solo al crear) coloca el mes siguiente al ultimo estado de cuenta
+   * registrado para esa forma de pago. El usuario puede cambiar el mes y el año libremente.
+   */
+  private sugerirPeriodoPendiente(idMetodoPago: number | null): void {
+    if (this.isEditing || this.viewOnly || !idMetodoPago) {
+      this.periodoSugeridoHint = '';
+      return;
+    }
+
+    const registrados = this.estadosCuenta.filter((item) => item.id_metodo_pago === idMetodoPago);
+    let anio = this.today.getFullYear();
+    let mes = this.today.getMonth() + 1;
+    let hint = 'No hay estados de cuenta registrados para esta forma de pago; se sugiere el mes actual.';
+
+    if (registrados.length > 0) {
+      const ultimo = registrados.reduce((max, item) =>
+        item.anio * 12 + item.mes > max.anio * 12 + max.mes ? item : max,
+      );
+      const siguiente = new Date(ultimo.anio, ultimo.mes, 1);
+      anio = siguiente.getFullYear();
+      mes = siguiente.getMonth() + 1;
+      hint = `Ultimo registrado: ${this.getMesLabel(ultimo.mes)} ${ultimo.anio}. Se sugiere el mes pendiente; puedes cambiarlo.`;
+    }
+
+    this.estadoCuentaForm.patchValue({ anio, mes }, { emitEvent: false });
+    this.periodoSugeridoHint = hint;
+    this.cdr.markForCheck();
   }
 
   get isEditing(): boolean {

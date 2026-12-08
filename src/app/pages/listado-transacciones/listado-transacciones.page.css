@@ -1682,3 +1682,38 @@
     border-radius: 0;
   }
 }
+
+/* Indicador de calculo de intereses (modal de detalle) */
+.interes-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.interes-indicator i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.interes-indicator-si {
+  background: #fde4ea;
+  color: #b4183f;
+}
+
+.interes-indicator-no {
+  background: #e5f7ee;
+  color: #1f8a55;
+}
+
+.interes-indicator-motivo {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.7rem;
+  color: #6b7c93;
+}

@@ -62,6 +62,7 @@
               <input id="anio" type="number" formControlName="anio" min="2000" />
             </div>
           </div>
+          <p *ngIf="periodoSugeridoHint" class="field-example periodo-sugerido">{{ periodoSugeridoHint }}</p>
 
           <p class="field-example periodo-preview">
             <ng-container *ngIf="periodoInicioLabel && periodoFinLabel; else periodoPlaceholder">
@@ -280,11 +281,12 @@
         <button
           *ngFor="let forma of formasPagoConHistorial"
           type="button"
-          class="filter-chip"
+          class="filter-chip filter-chip-color"
+          [style.--chip-color]="getFormaPagoColor(forma.id_metodo_pago)"
           [class.active]="selectedFilterFormaPago === forma.id_metodo_pago"
           (click)="setFilterFormaPago(forma.id_metodo_pago)"
         >
-          {{ forma.nombre_forma }}
+          <i class="forma-dot" aria-hidden="true"></i>{{ forma.nombre_forma }}
         </button>
       </div>
 
@@ -312,7 +314,11 @@
           <tbody>
             <tr *ngFor="let item of paginatedEstadosCuenta">
               <td>{{ getMesLabel(item.mes) }} {{ item.anio }}</td>
-              <td>{{ item.nombre_forma }}</td>
+              <td>
+                <span class="forma-tag" [style.--chip-color]="getFormaPagoColor(item.id_metodo_pago)">
+                  <i class="forma-dot" aria-hidden="true"></i>{{ item.nombre_forma }}
+                </span>
+              </td>
               <td>{{ item.saldo_contado | number: '1.2-2' }}</td>
               <td>{{ item.saldo_a_plazos | number: '1.2-2' }}</td>
               <td>{{ item.pago_minimo | number: '1.2-2' }}</td>

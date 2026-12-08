@@ -258,3 +258,47 @@ td.tone-warning {
   color: #ffffff;
   border-color: transparent;
 }
+
+/* Color por forma de pago */
+.filter-chip-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-color: var(--chip-color);
+}
+
+.filter-chip-color:hover {
+  border-color: var(--chip-color);
+  background: color-mix(in srgb, var(--chip-color) 10%, #ffffff);
+}
+
+.filter-chip-color.active {
+  background: var(--chip-color);
+  border-color: var(--chip-color);
+  color: #ffffff;
+}
+
+.filter-chip-color.active .forma-dot {
+  background: #ffffff;
+}
+
+.forma-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--chip-color);
+}
+
+.forma-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+
+.periodo-sugerido {
+  margin-top: -0.25rem;
+  color: #2457b8;
+}

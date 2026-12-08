@@ -2455,6 +2455,15 @@
             <span>Intereses</span>
             <strong>${{ detailModalTransaccion.intereses | number: '1.2-2' }}</strong>
           </article>
+          <article class="payment-modal-chip" *ngIf="getDetailModalCalculaInteres() as calc">
+            <span>Calcula intereses</span>
+            <strong>
+              <span class="interes-indicator" [class.interes-indicator-si]="calc.calcula" [class.interes-indicator-no]="!calc.calcula">
+                <i aria-hidden="true"></i>{{ calc.calcula ? 'Si' : 'No' }}
+              </span>
+            </strong>
+            <small class="interes-indicator-motivo">{{ calc.motivo }}</small>
+          </article>
           <article class="payment-modal-chip">
             <span>Saldo pendiente</span>
             <strong>${{ detailModalTransaccion.saldo_pendiente | number: '1.2-2' }}</strong>

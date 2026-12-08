@@ -259,6 +259,10 @@ export class PagosRealizadosPage implements OnInit {
     return this.displayedRows.reduce((sum, row) => sum + row.interesPagado, 0);
   }
 
+  get totalInteresesPendientes(): number {
+    return this.displayedRows.reduce((sum, row) => sum + row.interesPendiente, 0);
+  }
+
   get groupedPagos(): ParticipanteGroup[] {
     const map = new Map<string, PagoRealizadoRow[]>();
 

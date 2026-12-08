@@ -189,8 +189,8 @@
         <strong>{{ formatCurrency(totalPagado) }}</strong>
       </article>
       <article class="panel payments-summary-card">
-        <span class="panel-kicker">Intereses pagados</span>
-        <strong>{{ formatCurrency(totalInteresesPagados) }}</strong>
+        <span class="panel-kicker">{{ isOnlyPendienteFilter ? 'Intereses pendientes' : 'Intereses pagados' }}</span>
+        <strong>{{ formatCurrency(isOnlyPendienteFilter ? totalInteresesPendientes : totalInteresesPagados) }}</strong>
       </article>
       <article class="panel payments-summary-card">
         <span class="panel-kicker">Registros encontrados</span>
