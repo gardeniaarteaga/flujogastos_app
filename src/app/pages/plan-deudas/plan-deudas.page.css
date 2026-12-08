@@ -291,32 +291,7 @@
 .list-title-bad { color: #dc2626; }
 .list-title-good { color: #1f8a55; }
 
-/* Legal y referencias */
-.legal-grid,
-.two-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1rem;
-}
-
-.legal-item {
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 0.65rem;
-  background: var(--color-surface-soft);
-}
-
-.legal-item span {
-  font-size: 0.72rem;
-  color: var(--color-text-soft);
-}
-
-.legal-item strong {
-  font-size: 0.88rem;
-  color: var(--color-heading);
-}
-
+/* Referencias */
 .reference-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -342,8 +317,147 @@
   line-height: 1.5;
 }
 
-.book-card {
-  border-top: 3px solid var(--color-primary);
+/* Grafico de flujo */
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-select {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: var(--color-heading);
+  font-size: 0.82rem;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.segmented button {
+  padding: 0.4rem 0.7rem;
+  border: 0;
+  background: #ffffff;
+  color: var(--color-text-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.segmented button + button { border-left: 1px solid var(--color-border-strong); }
+.segmented button.active { background: var(--color-primary); color: #ffffff; }
+
+.flow-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.flow-chart {
+  position: relative;
+  width: 100%;
+}
+
+.flow-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.flow-chart .grid line { stroke: var(--color-border); stroke-width: 1; }
+.flow-chart .grid text,
+.flow-chart .x-label { fill: var(--color-text-soft); font-size: 11px; }
+
+.flow-chart g { transition: opacity 0.15s ease; }
+.flow-chart g.dimmed { opacity: 0.35; }
+
+.bar-compras { fill: #f97316; }
+.bar-intereses { fill: #dc2626; }
+.bar-pagos { fill: #1f8a55; }
+
+.line-saldo {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.dot-saldo {
+  fill: #ffffff;
+  stroke: #2563eb;
+  stroke-width: 2;
+  pointer-events: none;
+  transition: r 0.15s ease;
+}
+
+.dot-saldo.active { fill: #2563eb; }
+
+.hover-zone { fill: transparent; cursor: pointer; }
+
+.flow-tooltip {
+  position: absolute;
+  top: 0.5rem;
+  transform: translateX(12px);
+  display: grid;
+  gap: 0.25rem;
+  min-width: 220px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  font-size: 0.78rem;
+  color: var(--color-text-soft);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.flow-tooltip.flip { transform: translateX(calc(-100% - 12px)); }
+.flow-tooltip strong { color: var(--color-heading); font-size: 0.85rem; }
+.flow-tooltip span { display: flex; align-items: center; gap: 0.4rem; }
+.flow-tooltip b { margin-left: auto; color: var(--color-heading); }
+.flow-tooltip em { font-style: normal; font-weight: 700; padding-top: 0.25rem; border-top: 1px solid var(--color-border); }
+
+.flow-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--color-text-soft);
+}
+
+.flow-legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend-dot.compras { background: #f97316; }
+.legend-dot.intereses { background: #dc2626; }
+.legend-dot.pagos { background: #1f8a55; }
+.legend-dot.saldo { background: #2563eb; border-radius: 50%; }
+
+.legend-line {
+  display: inline-block;
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: #2563eb;
 }
 
 .disclaimer {

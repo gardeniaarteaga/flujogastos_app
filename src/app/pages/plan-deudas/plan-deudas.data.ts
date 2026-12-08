@@ -311,32 +311,3 @@ export const ESTANDARES_FINANCIEROS: ReferenceItem[] = [
     detalle: 'Programa un debito automatico de al menos el pago minimo para no caer nunca en mora, y paga el extra manualmente.',
   },
 ];
-
-export const LIBROS_REFERENCIA: ReferenceItem[] = [
-  {
-    titulo: 'La transformacion total de su dinero - Dave Ramsey',
-    detalle:
-      'Propone el metodo bola de nieve: lista tus deudas de menor a mayor saldo, paga el minimo en todas y todo el extra a la mas pequena. Cada deuda liquidada da motivacion para seguir.',
-  },
-  {
-    titulo: 'El hombre mas rico de Babilonia - George S. Clason',
-    detalle:
-      'Pagate primero: separa una parte fija de cada ingreso para ti, vive con el resto y destina una porcion constante a pagar deudas hasta saldarlas.',
-  },
-  {
-    titulo: 'Padre Rico, Padre Pobre - Robert Kiyosaki',
-    detalle: 'Distingue activos de pasivos: la deuda de consumo en tarjetas es un pasivo que saca dinero de tu bolsillo cada mes.',
-  },
-  {
-    titulo: 'Te ensenare a ser rico (I Will Teach You to Be Rich) - Ramit Sethi',
-    detalle: 'Llama al banco y pide una tasa menor o la eliminacion de cargos: muchas veces aceptan si eres buen pagador. Automatiza tus finanzas.',
-  },
-  {
-    titulo: 'La psicologia del dinero - Morgan Housel',
-    detalle: 'La conducta pesa mas que el conocimiento: deja margen de seguridad y evita compararte con el gasto de los demas.',
-  },
-  {
-    titulo: 'Habitos atomicos - James Clear',
-    detalle: 'Cambia el entorno: quita las tarjetas guardadas en tiendas en linea y apps, y haz visible tu avance (por ejemplo, este reporte).',
-  },
-];

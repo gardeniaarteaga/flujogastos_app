@@ -62,6 +62,128 @@
         </div>
       </section>
 
+      <!-- Flujo de tarjetas: cargos vs pagos -->
+      <section class="panel" *ngIf="tarjetas.length > 0">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Flujo mensual</p>
+            <h3>Cargos vs. pagos y evolucion del saldo</h3>
+          </div>
+          <div class="chart-controls">
+            <select
+              class="chart-select"
+              aria-label="Tarjeta a graficar"
+              [ngModel]="chartTarjeta"
+              (ngModelChange)="onChartTarjetaChange($event)"
+            >
+              <option value="todas">Todas las tarjetas</option>
+              <option *ngFor="let t of tarjetas" [ngValue]="t.id">{{ t.nombre }}</option>
+            </select>
+            <div class="segmented" role="group" aria-label="Periodo">
+              <button
+                type="button"
+                *ngFor="let m of opcionesMeses"
+                [class.active]="chartMeses === m"
+                (click)="setChartMeses(m)"
+              >
+                {{ m }}m
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div *ngIf="!flujoChart" class="empty-box">
+          No hay estados de cuenta registrados para esta seleccion. Registralos en
+          <strong>Resumen &gt; Estado de cuenta</strong> para ver el flujo mensual.
+        </div>
+
+        <ng-container *ngIf="flujoChart as c">
+          <div class="flow-kpis">
+            <div class="kpi">
+              <span>Cargos del periodo</span>
+              <strong class="text-bad">{{ money(flujoTotales.gastos) }}</strong>
+            </div>
+            <div class="kpi">
+              <span>Pagos del periodo</span>
+              <strong class="text-good">{{ money(flujoTotales.pagos) }}</strong>
+            </div>
+            <div class="kpi">
+              <span>Cobertura (pagos / cargos)</span>
+              <strong [class.text-good]="(flujoTotales.cobertura ?? 0) >= 100" [class.text-bad]="(flujoTotales.cobertura ?? 0) < 100">
+                {{ percent(flujoTotales.cobertura, 0) }}
+              </strong>
+            </div>
+            <div class="kpi" *ngIf="flujoTotales.variacionSaldo !== null">
+              <span>Variacion del saldo</span>
+              <strong [class.text-good]="flujoTotales.variacionSaldo! <= 0" [class.text-bad]="flujoTotales.variacionSaldo! > 0">
+                {{ flujoTotales.variacionSaldo! > 0 ? '+' : '' }}{{ money(flujoTotales.variacionSaldo) }}
+              </strong>
+            </div>
+          </div>
+
+          <div class="flow-chart" (mouseleave)="hoverIndex = null">
+            <svg [attr.viewBox]="'0 0 ' + c.ancho + ' ' + c.alto" role="img" aria-label="Cargos, pagos y saldo por mes">
+              <g class="grid">
+                <ng-container *ngFor="let tick of c.ticks">
+                  <line [attr.x1]="c.izquierda" [attr.x2]="c.ancho - c.derecha" [attr.y1]="tick.y" [attr.y2]="tick.y"></line>
+                  <text [attr.x]="c.izquierda - 8" [attr.y]="tick.y + 4" text-anchor="end">{{ tick.label }}</text>
+                </ng-container>
+              </g>
+
+              <g *ngFor="let b of c.barras; let i = index" [class.dimmed]="hoverIndex !== null && hoverIndex !== i">
+                <rect class="bar-compras" [attr.x]="b.x" [attr.y]="b.yCompras" [attr.width]="b.ancho" [attr.height]="b.hCompras" rx="2"></rect>
+                <rect class="bar-intereses" [attr.x]="b.x" [attr.y]="b.yIntereses" [attr.width]="b.ancho" [attr.height]="b.hIntereses" rx="2"></rect>
+                <rect class="bar-pagos" [attr.x]="b.xPagos" [attr.y]="b.yPagos" [attr.width]="b.ancho" [attr.height]="b.hPagos" rx="2"></rect>
+                <text class="x-label" [attr.x]="b.centro" [attr.y]="c.alto - 12" text-anchor="middle">{{ flujo[i].etiqueta }}</text>
+              </g>
+
+              <polyline class="line-saldo" [attr.points]="c.lineaSaldo"></polyline>
+              <circle
+                *ngFor="let p of c.puntosSaldo; let i = index"
+                class="dot-saldo"
+                [class.active]="hoverIndex === i"
+                [attr.cx]="p.x"
+                [attr.cy]="p.y"
+                [attr.r]="hoverIndex === i ? 5.5 : 3.5"
+              ></circle>
+
+              <rect
+                *ngFor="let b of c.barras; let i = index"
+                class="hover-zone"
+                [attr.x]="b.centro - c.grupo / 2"
+                [attr.y]="c.arriba"
+                [attr.width]="c.grupo"
+                [attr.height]="c.alto - c.arriba - c.abajo"
+                (mouseenter)="hoverIndex = i"
+                (click)="hoverIndex = i"
+              ></rect>
+            </svg>
+
+            <div class="flow-tooltip" *ngIf="flujoHover as m" [style.left.%]="tooltipLeft()" [class.flip]="tooltipLeft() > 70">
+              <strong>{{ m.etiquetaLarga }}</strong>
+              <span><i class="legend-dot compras"></i>Compras y cuotas <b>{{ money(m.compras) }}</b></span>
+              <span><i class="legend-dot intereses"></i>Intereses y comisiones <b>{{ money(m.intereses + m.cargos) }}</b></span>
+              <span><i class="legend-dot pagos"></i>Pagos y abonos <b>{{ money(m.pagos) }}</b></span>
+              <span><i class="legend-dot saldo"></i>Saldo al corte <b>{{ money(m.saldo) }}</b></span>
+              <em [class.text-good]="m.pagos >= m.compras + m.intereses + m.cargos" [class.text-bad]="m.pagos < m.compras + m.intereses + m.cargos">
+                Neto: {{ money(m.pagos - m.compras - m.intereses - m.cargos) }}
+              </em>
+            </div>
+          </div>
+
+          <div class="flow-legend">
+            <span><i class="legend-dot compras"></i>Compras y cuotas</span>
+            <span><i class="legend-dot intereses"></i>Intereses y comisiones</span>
+            <span><i class="legend-dot pagos"></i>Pagos y abonos</span>
+            <span><i class="legend-line"></i>Saldo al corte</span>
+          </div>
+          <p class="hint">
+            Si la barra verde (pagos) es menor que la barra de cargos, la deuda crece ese mes. La meta es que la linea de
+            saldo baje mes a mes hasta llegar a cero.
+          </p>
+        </ng-container>
+      </section>
+
       <!-- Plan de pago -->
       <section class="panel" *ngIf="tarjetasConSaldo.length > 0">
         <div class="panel-header">
@@ -93,7 +215,7 @@
 
         <div *ngIf="presupuestoInsuficiente" class="alert alert-danger">
           Tu presupuesto es menor que la suma de pagos minimos ({{ money(minimoTotal) }}). Asi caerias en mora. Antes de
-          atrasarte, contacta a los bancos para pedir una reestructuracion o revisa las alternativas legales de abajo.
+          atrasarte, contacta a los bancos para pedir una reestructuracion de la deuda.
         </div>
 
         <div class="strategy-grid">
@@ -251,49 +373,6 @@
         </div>
       </section>
 
-      <!-- Marco legal -->
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <p class="panel-title">Salidas legales</p>
-            <h3>Alternativas legales en {{ pais.nombre }}</h3>
-          </div>
-        </div>
-
-        <div class="legal-grid">
-          <div class="legal-item">
-            <span>Supervisor financiero</span>
-            <strong>{{ pais.regulador }}</strong>
-          </div>
-          <div class="legal-item">
-            <span>Proteccion al consumidor</span>
-            <strong>{{ pais.consumidor }}</strong>
-          </div>
-        </div>
-
-        <div class="alert alert-info">{{ pais.referenciaTasa }}</div>
-
-        <div class="two-columns">
-          <div class="list-block">
-            <p class="list-title">Marco legal que te protege</p>
-            <ul>
-              <li *ngFor="let ley of pais.leyes">{{ ley }}</li>
-            </ul>
-          </div>
-          <div class="list-block">
-            <p class="list-title list-title-good">Alternativas para salir de la deuda</p>
-            <ol>
-              <li *ngFor="let alternativa of pais.alternativas">{{ alternativa }}</li>
-            </ol>
-          </div>
-        </div>
-
-        <div class="alert alert-warning">
-          Desconfia de empresas que prometen "borrar" tu historial o liquidar tus deudas a cambio de un pago por adelantado.
-          Ninguna empresa puede eliminar informacion verdadera de tu historial de credito.
-        </div>
-      </section>
-
       <!-- Estandares -->
       <section class="panel">
         <div class="panel-header">
@@ -306,22 +385,6 @@
           <article *ngFor="let item of estandares" class="reference-card">
             <h4>{{ item.titulo }}</h4>
             <p>{{ item.detalle }}</p>
-          </article>
-        </div>
-      </section>
-
-      <!-- Libros -->
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <p class="panel-title">Lecturas recomendadas</p>
-            <h3>Lo que enseñan los libros más vendidos sobre deudas</h3>
-          </div>
-        </div>
-        <div class="reference-grid">
-          <article *ngFor="let libro of libros" class="reference-card book-card">
-            <h4>{{ libro.titulo }}</h4>
-            <p>{{ libro.detalle }}</p>
           </article>
         </div>
       </section>
