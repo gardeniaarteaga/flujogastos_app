@@ -1885,6 +1885,10 @@ export class ListadoTransaccionesPage implements OnInit {
 
   private cuotasAccordionOpenState = new WeakMap<ParticipanteDetalleForm, boolean>();
 
+  // Ultimo participante confirmado en cada fila: permite distinguir un cambio de
+  // participante (se conserva monto y cuotas) de la primera seleccion en una fila nueva.
+  private participanteSeleccionPrevia = new WeakMap<ParticipanteDetalleForm, number | null>();
+
   isCuotasAccordionOpen(group: ParticipanteDetalleForm): boolean {
     if (this.shouldStartCuotasExpanded(group)) {
       return true;
@@ -2238,13 +2242,18 @@ export class ListadoTransaccionesPage implements OnInit {
     event?: Event,
   ): void {
     const input = event?.target as HTMLInputElement | null;
-    const rawValue = input?.value ?? '';
+    const rawValue = this.sanitizePercentageInputValue(input?.value ?? '');
 
-    if (!rawValue.trim()) {
+    if (input && input.value !== rawValue) {
+      input.value = rawValue;
+    }
+
+    // "30." todavia se esta escribiendo: se espera al siguiente digito para no perder el punto.
+    if (!rawValue.trim() || this.isPercentageInputPendingDecimal(event)) {
       return;
     }
 
-    const normalizedValue = this.normalizePercentageValue(Number(rawValue));
+    const normalizedValue = this.normalizePercentageValue(Math.min(100, Number(rawValue)));
 
     if (Number.isNaN(normalizedValue)) {
       return;
@@ -2256,12 +2265,21 @@ export class ListadoTransaccionesPage implements OnInit {
   normalizeZeroBalancePeriodPercentageInput(
     group: ParticipanteDetalleForm,
     periodIndex: number,
+    event?: Event,
   ): void {
-    this.applyZeroBalancePeriodPercentage(
-      group,
-      periodIndex,
-      this.getZeroBalancePeriodParticipantPercentage(group, periodIndex),
-    );
+    const input = event?.target as HTMLInputElement | null;
+    const rawValue = this.sanitizePercentageInputValue(input?.value ?? '');
+    const porcentaje = rawValue
+      ? this.normalizePercentageValue(Math.min(100, Number(rawValue)))
+      : this.getZeroBalancePeriodParticipantPercentage(group, periodIndex);
+
+    this.applyZeroBalancePeriodPercentage(group, periodIndex, porcentaje);
+
+    // El [value] solo se repinta si cambia el numero; se sincroniza el texto
+    // (p. ej. "30." -> "30" o "150" -> "100").
+    if (input) {
+      input.value = String(this.getZeroBalancePeriodParticipantPercentage(group, periodIndex));
+    }
   }
 
   private resolveDetallePercentageFromMonto(
@@ -2461,6 +2479,145 @@ export class ListadoTransaccionesPage implements OnInit {
     this.syncCuotasCount(group);
     this.applyDismissedTitularDefaultShare();
     this.refreshEstadoTransaccionForEdit();
+  }
+
+  /**
+   * Indica si el participante (por id) tiene alguna cuota con pagos aplicados en la
+   * transaccion que se esta editando. Esas cuotas no pueden pasar a otra persona.
+   */
+  participanteTienePagosAplicados(idParticipante: number | null | undefined): boolean {
+    if (idParticipante === null || idParticipante === undefined) {
+      return false;
+    }
+
+    return this.editorDetallesOriginales.some(
+      (detalle) =>
+        detalle.id_participante === idParticipante &&
+        this.detalleTienePagosAplicados(detalle),
+    );
+  }
+
+  isParticipanteSwapLocked(group: ParticipanteDetalleForm): boolean {
+    return this.participanteTienePagosAplicados(
+      this.participanteSeleccionPrevia.get(group) ?? group.controls.id_participante.value,
+    );
+  }
+
+  canReasignarTitular(group: ParticipanteDetalleForm): boolean {
+    return Boolean(
+      group.controls.es_titular.value &&
+      this.isEditingSharedExpenseMode &&
+      !this.showZeroBalancePeriodGrouping &&
+      !this.isVariablePaymentTransactionInEditor &&
+      !this.participanteTienePagosAplicados(group.controls.id_participante.value) &&
+      this.toCents(this.getGroupMontoTarget(group)) > 0,
+    );
+  }
+
+  onReasignarTitularChange(event: Event, titularGroup: ParticipanteDetalleForm): void {
+    const select = event.target as HTMLSelectElement;
+    const idParticipante = Number(select.value);
+    select.value = '';
+
+    if (!idParticipante) {
+      return;
+    }
+
+    this.reasignarTitularAParticipante(titularGroup, idParticipante);
+  }
+
+  /**
+   * Pasa toda la parte del titular (monto, cuotas, programacion y forma de pago) a otro
+   * participante y deja al titular sin participacion en la transaccion.
+   */
+  reasignarTitularAParticipante(
+    titularGroup: ParticipanteDetalleForm,
+    idParticipante: number,
+  ): void {
+    if (
+      !this.canReasignarTitular(titularGroup) ||
+      this.isParticipanteOptionDisabled(idParticipante, titularGroup)
+    ) {
+      return;
+    }
+
+    const participante =
+      this.participantes.find((item) => item.id_participante === idParticipante) ?? null;
+
+    if (!participante) {
+      return;
+    }
+
+    const titular = titularGroup.controls;
+    const cuotasTitular = this.getCuotasPayload(titularGroup);
+    const cantidadCuotas = Math.max(1, cuotasTitular.length || Number(titular.cantidad_cuotas.value ?? 1));
+
+    const nuevoGroup = this.registerParticipanteDetalleGroup(this.fb.group({
+      id_participante: this.fb.control<number | null>(idParticipante, [Validators.required]),
+      nombre_mostrado: this.fb.control(participante.nombre_participante ?? '', { nonNullable: true }),
+      es_titular: this.fb.control(false, { nonNullable: true }),
+      dividir_monto: this.fb.control(titular.dividir_monto.value, { nonNullable: true }),
+      cuotas_mixtas: this.fb.control(titular.cuotas_mixtas.value, { nonNullable: true }),
+      primera_cuota_pagada: this.fb.control(titular.primera_cuota_pagada.value, { nonNullable: true }),
+      modo_cuotas: this.fb.control<ModoCuotas>(titular.modo_cuotas.value, { nonNullable: true }),
+      cantidad_cuotas: this.fb.control<number | null>(cantidadCuotas, [
+        Validators.required,
+        Validators.min(1),
+        this.wholeNumberValidator(),
+      ]),
+      tipo_programacion: this.fb.control<ProgramacionCuotaTipo>(titular.tipo_programacion.value, {
+        nonNullable: true,
+      }),
+      dia_programado: this.fb.control<number | null>(titular.dia_programado.value),
+      porcentaje: this.fb.control<number | null>(
+        titular.porcentaje.value,
+        this.getPorcentajeValidatorsForEditor(),
+      ),
+      monto: this.fb.control<number | null>(
+        titular.monto.value,
+        this.getEditorParticipanteMontoValidators(false),
+      ),
+      id_metodo_pago: this.fb.control<number | null>(
+        titular.id_metodo_pago.value ?? this.transaccionForm.controls.forma_pago.value,
+      ),
+      cuotas: this.createCuotasArray(
+        cuotasTitular,
+        this.getGroupMontoTarget(titularGroup),
+        cantidadCuotas,
+      ),
+    }));
+
+    if (this.isGroupAmountManual(titularGroup)) {
+      this.markGroupAmountAsManual(nuevoGroup);
+    }
+
+    const titularIndex = this.participantesDetalleArray.controls.indexOf(titularGroup);
+    this.participantesDetalleArray.insert(titularIndex + 1, nuevoGroup);
+    this.participanteSeleccionPrevia.set(nuevoGroup, idParticipante);
+
+    const montoTotalOriginal = this.normalizeDecimalValue(
+      Number(this.transaccionForm.controls.monto.value ?? 0),
+    );
+    const fechaPrimeraCuota = cuotasTitular[0]?.fecha_programada ?? null;
+
+    // El titular queda sin participacion: una sola cuota en 0 (el backend no genera
+    // cuotas para el titular cuando su monto es 0).
+    titular.porcentaje.setValue(0, { emitEvent: false });
+    titular.porcentaje.updateValueAndValidity({ emitEvent: false });
+    titular.monto.setValue(0, { emitEvent: false });
+    titular.monto.updateValueAndValidity({ emitEvent: false });
+    titular.cantidad_cuotas.setValue(1, { emitEvent: false });
+    titular.cantidad_cuotas.updateValueAndValidity({ emitEvent: false });
+    this.replaceCuotasArray(titularGroup, [{ monto: 0, fecha_programada: fechaPrimeraCuota }]);
+    this.markGroupAmountAsManual(titularGroup);
+    this.titularManualOverride = true;
+    this.titularSectionDismissed = true;
+
+    this.transaccionForm.controls.monto.setValue(montoTotalOriginal, { emitEvent: false });
+    this.transaccionForm.controls.monto.updateValueAndValidity({ emitEvent: false });
+    this.syncCalculatedExpenseMontoForEdit();
+    this.refreshEstadoTransaccionForEdit();
+    this.cdr.detectChanges();
   }
 
   get pagosDetalleArray(): FormArray<PagoDetalleForm> {
@@ -3999,6 +4156,7 @@ export class ListadoTransaccionesPage implements OnInit {
     this.hasManualEstadoSelectionInEdit = false;
     this.isSyncingEstadoTransaccion = true;
     this.titularManualOverride = false;
+    this.titularSectionDismissed = false;
 
     this.transaccionForm.reset({
       fecha_transaccion: this.formatDateDisplayFromApi(this.normalizeDateOnly(transaccion.fecha)),
@@ -4746,6 +4904,22 @@ export class ListadoTransaccionesPage implements OnInit {
       return;
     }
 
+    // El backend exige al menos una cuota para el titular. Si el titular quedo sin
+    // participacion (p. ej. al reasignar su parte a otro participante) se envia una
+    // sola cuota en 0; sin grupo de titular se envia el residuo no cubierto.
+    const cuotasTitularForm = this.titularDetalleGroup
+      ? this.getCuotasPayload(this.titularDetalleGroup)
+      : [];
+    const cuotasTitular: CuotaPayload[] =
+      cuotasTitularForm.length > 0
+        ? cuotasTitularForm
+        : [{
+            monto: this.titularDetalleGroup
+              ? 0
+              : this.normalizeDecimalValue(Math.max(0, montoTotal - montoParticipantes)),
+            fecha_programada: this.getSingleCuotaDefaultFechaProgramada(),
+          }];
+
     const payload: UpdateTransaccionPayload = {
       fecha: this.normalizeDateInputValue(formValue.fecha_transaccion ?? '') ?? '',
       monto: montoTotal,
@@ -4767,13 +4941,8 @@ export class ListadoTransaccionesPage implements OnInit {
       titular_primera_cuota_pagada: Boolean(
         this.isCuotasMixtasActive && this.titularDetalleGroup?.controls.primera_cuota_pagada.value,
       ),
-      cantidad_cuotas_titular: this.titularDetalleGroup?.controls.cantidad_cuotas.value ?? 1,
-      cuotas_titular: this.titularDetalleGroup
-        ? this.getCuotasPayload(this.titularDetalleGroup)
-        : [{
-            monto: this.normalizeDecimalValue(montoTotal),
-            fecha_programada: this.getSingleCuotaDefaultFechaProgramada(),
-          }],
+      cantidad_cuotas_titular: cuotasTitular.length,
+      cuotas_titular: cuotasTitular,
     };
 
     if (payload.pagocompartido) {
@@ -5383,17 +5552,38 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   onParticipanteSelectionChange(group: ParticipanteDetalleForm): void {
-    if (this.hasAppliedPagosInEditor) {
+    const participanteIdPrevio = this.participanteSeleccionPrevia.get(group) ?? null;
+    const participanteId = group.controls.id_participante.value;
+
+    // Las cuotas con pagos aplicados pertenecen a ese participante: no se pueden pasar a otro.
+    if (this.participanteTienePagosAplicados(participanteIdPrevio)) {
+      group.controls.id_participante.setValue(participanteIdPrevio, { emitEvent: false });
+      void this.alerts.warning(
+        'No se puede cambiar el participante',
+        'Este participante ya tiene pagos aplicados en la transaccion.',
+      );
       return;
     }
 
-    const participanteId = group.controls.id_participante.value;
     const participante =
       this.participantes.find((item) => item.id_participante === participanteId) ?? null;
 
     group.controls.nombre_mostrado.setValue(participante?.nombre_participante ?? '', {
       emitEvent: false,
     });
+    this.participanteSeleccionPrevia.set(group, participanteId);
+
+    // Cambio de un participante por otro: la nueva persona hereda el mismo monto, cuotas
+    // y programacion; solo cambia quien debe pagar.
+    if (participanteIdPrevio !== null && participanteId !== null) {
+      this.refreshEstadoTransaccionForEdit();
+      return;
+    }
+
+    if (this.hasAppliedPagosInEditor) {
+      this.refreshEstadoTransaccionForEdit();
+      return;
+    }
 
     if (this.shouldDefaultToFullShare(group)) {
       this.assignFullShareToGroup(group);
@@ -8096,6 +8286,8 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   private registerParticipanteDetalleGroup(group: ParticipanteDetalleForm): ParticipanteDetalleForm {
+    this.participanteSeleccionPrevia.set(group, group.controls.id_participante.value);
+
     group.controls.cantidad_cuotas.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((value) => {

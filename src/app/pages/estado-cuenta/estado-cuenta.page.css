@@ -94,6 +94,65 @@
   border-color: var(--color-primary, #2457b8);
 }
 
+/* Colores por seccion del estado de cuenta */
+.section-saldo-anterior {
+  border-color: #e5c97a;
+  border-left: 4px solid #d4a017;
+  background: #fdf8ea;
+}
+
+.section-saldo-anterior .linked-fields-eyebrow {
+  color: #8a6510;
+}
+
+.section-movimientos {
+  border-color: #b9cdf0;
+  border-left: 4px solid #2457b8;
+  background: #f1f5fd;
+}
+
+.section-movimientos .linked-fields-eyebrow {
+  color: #1f4a9c;
+}
+
+.section-saldo-final {
+  border-color: #cfc2ee;
+  border-left: 4px solid #6d4fc2;
+  background: #f6f2fd;
+}
+
+.section-saldo-final .linked-fields-eyebrow {
+  color: #533a9e;
+}
+
+.section-saldo-final .field-highlight label {
+  background: #e7defa;
+  color: #46308a;
+}
+
+.section-saldo-final .field-highlight input {
+  border-color: #6d4fc2;
+}
+
+/* Pagos (positivo) en verde; compras e intereses (cargo) en rojo */
+.field-highlight.field-positive label {
+  background: #dcf5e4;
+  color: #146c34;
+}
+
+.field-highlight.field-positive input {
+  border-color: #16a34a;
+}
+
+.field-highlight.field-negative label {
+  background: #fde2e2;
+  color: #a61b1b;
+}
+
+.field-highlight.field-negative input {
+  border-color: #dc2626;
+}
+
 .periodo-preview {
   display: flex;
   flex-wrap: wrap;
