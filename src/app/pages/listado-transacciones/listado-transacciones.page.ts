@@ -1965,23 +1965,61 @@ export class ListadoTransaccionesPage implements OnInit {
     );
   }
 
+  /**
+   * Periodo (cuota) cuya fecha programada cae en el mes actual. Si ninguno cae en el
+   * mes actual, se toma el primer periodo no pagado a partir de este mes. En pagos
+   * variables este periodo siempre se muestra por defecto, aunque su monto sea 0 o
+   * ya este pagado.
+   */
+  getZeroBalanceCurrentPeriodIndex(): number | null {
+    const mesActual = this.getCentroamericaTodayIso().slice(0, 7);
+    const periodos = this.getZeroBalancePeriodIndexes();
+
+    const periodoMesActual = periodos.find(
+      (periodIndex) => this.getZeroBalancePeriodDateIso(periodIndex)?.slice(0, 7) === mesActual,
+    );
+
+    if (periodoMesActual !== undefined) {
+      return periodoMesActual;
+    }
+
+    return (
+      periodos.find((periodIndex) => {
+        const mesPeriodo = this.getZeroBalancePeriodDateIso(periodIndex)?.slice(0, 7);
+        return (
+          Boolean(mesPeriodo && mesPeriodo > mesActual) &&
+          !this.zeroBalancePeriodIsFullyPaid(periodIndex)
+        );
+      }) ?? null
+    );
+  }
+
   getZeroBalancePeriodsWithValue(): number[] {
+    const periodoActual = this.getZeroBalanceCurrentPeriodIndex();
+
     return this.getZeroBalancePeriodIndexes().filter(
       (periodIndex) =>
-        this.zeroBalancePeriodHasValue(periodIndex) &&
-        !this.zeroBalancePeriodIsFullyPaid(periodIndex),
+        periodIndex === periodoActual ||
+        (this.zeroBalancePeriodHasValue(periodIndex) &&
+          !this.zeroBalancePeriodIsFullyPaid(periodIndex)),
     );
   }
 
   getZeroBalanceFuturePeriods(): number[] {
+    const periodoActual = this.getZeroBalanceCurrentPeriodIndex();
+
     return this.getZeroBalancePeriodIndexes().filter(
-      (periodIndex) => !this.zeroBalancePeriodHasValue(periodIndex),
+      (periodIndex) =>
+        periodIndex !== periodoActual && !this.zeroBalancePeriodHasValue(periodIndex),
     );
   }
 
   getZeroBalancePaidPeriods(): number[] {
-    return this.getZeroBalancePeriodIndexes().filter((periodIndex) =>
-      this.zeroBalancePeriodIsFullyPaid(periodIndex),
+    const periodoActual = this.getZeroBalanceCurrentPeriodIndex();
+
+    return this.getZeroBalancePeriodIndexes().filter(
+      (periodIndex) =>
+        periodIndex !== periodoActual && this.zeroBalancePeriodIsFullyPaid(periodIndex),
     );
   }
 
