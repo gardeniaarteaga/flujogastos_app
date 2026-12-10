@@ -1,7 +1,7 @@
 import { NgClass, NgFor, NgIf } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { debounceTime, firstValueFrom, timeout } from 'rxjs';
@@ -122,6 +122,8 @@ export class GastosPorComercioPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  // La app es zoneless: tras await/debounce hay que avisar a Angular que repinte.
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly catalogosService = inject(CatalogosTransaccionService);
   private readonly apiUrl = apiUrl('transacciones');
   private readonly timeoutMs = 10000;
@@ -211,6 +213,7 @@ export class GastosPorComercioPage implements OnInit {
   async loadPage(): Promise<void> {
     this.loading = true;
     this.errorMessage = '';
+    this.cdr.markForCheck();
 
     try {
       const resolvedUserId = await this.catalogosService.syncCurrentUserId();
@@ -232,6 +235,7 @@ export class GastosPorComercioPage implements OnInit {
       this.errorMessage = 'No se pudo construir el reporte de gastos por comercio.';
     } finally {
       this.loading = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -306,6 +310,7 @@ export class GastosPorComercioPage implements OnInit {
 
     if (matching.length === 0) {
       this.report = this.createEmptyReport();
+      this.cdr.markForCheck();
       return;
     }
 
@@ -343,6 +348,7 @@ export class GastosPorComercioPage implements OnInit {
       merchants,
       transactions: [...scoped].sort((a, b) => b.date.getTime() - a.date.getTime()),
     };
+    this.cdr.markForCheck();
   }
 
   /** Una sugerencia por descripcion distinta, las mas usadas primero. */

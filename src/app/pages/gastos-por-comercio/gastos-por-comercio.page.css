@@ -1,5 +1,12 @@
 /* Estilos base compartidos con gastos-por-categoria.page.css; aqui solo lo propio. */
 
+/* El rango de fechas es mas largo que el "Mes" de gastos por categoria. */
+.hero-score strong {
+  font-size: 1rem;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
 .merchant-filters-grid {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
 }
