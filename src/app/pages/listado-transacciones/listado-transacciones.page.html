@@ -229,6 +229,16 @@
                     <span>Recibidos</span>
                   </label>
 
+                  <label class="checkbox-row checkbox-row-compact" for="propiosDetalle">
+                    <input
+                      id="propiosDetalle"
+                      type="checkbox"
+                      formControlName="propios"
+                      (change)="onPropiosToggle($event)"
+                    />
+                    <span>Propios</span>
+                  </label>
+
                   <div class="field quick-pay-state-field" style="min-width:130px;">
                     <label for="estadoDetalle">Estado</label>
                     <select id="estadoDetalle" formControlName="estado">
