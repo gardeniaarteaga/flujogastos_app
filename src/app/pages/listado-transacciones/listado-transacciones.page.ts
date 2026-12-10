@@ -3301,6 +3301,8 @@ export class ListadoTransaccionesPage implements OnInit {
           hastaHoy: false,
           fechaDesde: '',
           fechaHasta: '',
+          enviadas: true,
+          propios: true,
         },
         { emitEvent: false },
       );
