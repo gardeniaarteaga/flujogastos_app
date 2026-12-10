@@ -844,12 +844,14 @@ export class ListadoTransaccionesPage implements OnInit {
         return false;
       }
 
-      if (filtros.enviadas && transaccion.es_propietario) {
-        return false;
-      }
+      if (filtros.enviadas !== filtros.propios) {
+        if (filtros.enviadas && transaccion.es_propietario) {
+          return false;
+        }
 
-      if (filtros.propios && !transaccion.es_propietario) {
-        return false;
+        if (filtros.propios && !transaccion.es_propietario) {
+          return false;
+        }
       }
 
       if (
@@ -1031,12 +1033,14 @@ export class ListadoTransaccionesPage implements OnInit {
           }
         }
 
-        if (filtros.enviadas && row.transaccion.es_propietario) {
-          return false;
-        }
+        if (filtros.enviadas !== filtros.propios) {
+          if (filtros.enviadas && row.transaccion.es_propietario) {
+            return false;
+          }
 
-        if (filtros.propios && !row.transaccion.es_propietario) {
-          return false;
+          if (filtros.propios && !row.transaccion.es_propietario) {
+            return false;
+          }
         }
 
         if (filtros.compartidos && row.detalle.es_titular) {
@@ -11576,19 +11580,11 @@ export class ListadoTransaccionesPage implements OnInit {
     }
 
     this.filtrosForm.controls.enviadas.setValue(checked);
-
-    if (checked && this.filtrosForm.controls.propios.value) {
-      this.filtrosForm.controls.propios.setValue(false);
-    }
   }
 
   onPropiosToggle(event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.filtrosForm.controls.propios.setValue(checked);
-
-    if (checked && this.filtrosForm.controls.enviadas.value) {
-      this.filtrosForm.controls.enviadas.setValue(false);
-    }
   }
 
   onCompartidosToggle(event: Event): void {
@@ -11642,7 +11638,6 @@ export class ListadoTransaccionesPage implements OnInit {
         vencidos: false,
         pendientePago: false,
         enviadas: true,
-        propios: false,
         compartidos: false,
         pendienteRegistro: false,
         fechaDesde: '',
