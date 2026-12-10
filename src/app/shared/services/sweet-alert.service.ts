@@ -112,6 +112,66 @@ export class SweetAlertService {
     return result.isConfirmed;
   }
 
+  /** Indica si hay un dialogo abierto (para no cerrar modales propios con Escape). */
+  isOpen(): boolean {
+    return Swal.isVisible();
+  }
+
+  /**
+   * Pide un numero entero entre min y max. Retorna el numero o null si se cancela.
+   */
+  async promptInteger(
+    title: string,
+    text: string,
+    options: {
+      min: number;
+      max: number;
+      defaultValue?: number;
+      confirmButtonText?: string;
+      inputLabel?: string;
+    },
+  ): Promise<number | null> {
+    const result = await Swal.fire({
+      title,
+      text,
+      icon: 'question',
+      input: 'number',
+      inputLabel: options.inputLabel,
+      inputValue: String(options.defaultValue ?? options.min),
+      inputAttributes: {
+        min: String(options.min),
+        max: String(options.max),
+        step: '1',
+      },
+      showCancelButton: true,
+      confirmButtonText: options.confirmButtonText ?? 'Aceptar',
+      cancelButtonText: 'Cancelar',
+      reverseButtons: true,
+      confirmButtonColor: '#2563eb',
+      cancelButtonColor: '#6b7280',
+      heightAuto: false,
+      inputValidator: (value) => {
+        const numero = Number(value);
+
+        if (!value || !Number.isInteger(numero)) {
+          return 'Ingresa un numero entero.';
+        }
+
+        if (numero < options.min || numero > options.max) {
+          return `Ingresa un numero entre ${options.min} y ${options.max}.`;
+        }
+
+        return null;
+      },
+    });
+
+    if (!result.isConfirmed) {
+      return null;
+    }
+
+    return Number(result.value);
+  }
+
   /**
    * Dialogo con dos opciones y cancelar.
    * Retorna 'confirm' (boton principal), 'deny' (boton secundario) o null si se cancela.

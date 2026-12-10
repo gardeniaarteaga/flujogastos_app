@@ -1,0 +1,275 @@
+<div class="module-page" [class.sidebar-collapsed]="sidebarCollapsed">
+  <aside class="sidebar" appSidebar [(collapsed)]="sidebarCollapsed"></aside>
+
+  <main class="content">
+    <app-session-strip></app-session-strip>
+
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Reportes</p>
+        <h2>Resumen anual</h2>
+        <p class="lead">
+          Resumen por forma de pago de tus transacciones del año: lo gastado y lo que ya has pagado.
+        </p>
+      </div>
+    </header>
+
+    <section class="cierre-workspace">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Año {{ anioSeleccionado }}</p>
+            <h3>Transacciones del año</h3>
+          </div>
+          <span class="pill">Solo lectura</span>
+        </div>
+
+        <div class="cierre-controls">
+          <div class="field">
+            <label for="resumen_anio">Año</label>
+            <select
+              id="resumen_anio"
+              [(ngModel)]="anioSeleccionado"
+              (ngModelChange)="onAnioChange()"
+              [disabled]="loading"
+            >
+              <option *ngFor="let anio of aniosDisponibles" [ngValue]="anio">{{ anio }}</option>
+            </select>
+          </div>
+        </div>
+
+        <p *ngIf="loading" class="empty-text">Calculando resumen...</p>
+        <div *ngIf="!loading && error" class="empty-box">{{ error }}</div>
+
+        <ng-container *ngIf="!loading && reporte">
+          <div *ngIf="!hayResumen" class="empty-box">
+            No hay transacciones registradas en el {{ reporte.anio }}.
+          </div>
+
+          <ng-container *ngIf="hayResumen">
+            <div class="cierre-stats resumen-stats">
+              <div class="cierre-stat resumen-stat stat-neutral">
+                <span>Transacciones</span>
+                <strong>{{ reporte.transacciones }}</strong>
+              </div>
+              <div class="cierre-stat resumen-stat stat-gastado">
+                <span>Monto gastado</span>
+                <strong>${{ resumenTotales.gastado | number: '1.2-2' }}</strong>
+              </div>
+              <div class="cierre-stat resumen-stat stat-capital">
+                <span>Capital pagado</span>
+                <strong>${{ resumenTotales.pagado | number: '1.2-2' }}</strong>
+              </div>
+              <div class="cierre-stat resumen-stat stat-intereses">
+                <span>Intereses pagados</span>
+                <strong>${{ resumenTotales.intereses | number: '1.2-2' }}</strong>
+              </div>
+              <div class="cierre-stat resumen-stat stat-total">
+                <span>Total pagado</span>
+                <strong>${{ resumenTotales.totalPagado | number: '1.2-2' }}</strong>
+              </div>
+            </div>
+
+            <div class="acordeon-acciones">
+              <button type="button" class="secondary-button" (click)="expandirTodo('resumen')">Expandir todo</button>
+              <button type="button" class="secondary-button" (click)="colapsarTodo('resumen')">Colapsar todo</button>
+            </div>
+
+            <ng-container
+              [ngTemplateOutlet]="tablaResumen"
+              [ngTemplateOutletContext]="{ tabla: 'resumen', secciones: resumenSecciones, totales: resumenTotales, transacciones: reporte.transacciones, conDetalle: true }"
+            ></ng-container>
+          </ng-container>
+        </ng-container>
+      </article>
+
+      <article *ngIf="!loading && hayConsolidado" class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Historico</p>
+            <h3>Consolidado guardado {{ anioSeleccionado }}</h3>
+          </div>
+        </div>
+
+        <div class="acordeon-acciones">
+          <button type="button" class="secondary-button" (click)="expandirTodo('consolidado')">Expandir todo</button>
+          <button type="button" class="secondary-button" (click)="colapsarTodo('consolidado')">Colapsar todo</button>
+        </div>
+
+        <ng-container
+          [ngTemplateOutlet]="tablaResumen"
+          [ngTemplateOutletContext]="{ tabla: 'consolidado', secciones: consolidadoSecciones, totales: consolidadoTotales, transacciones: null, conDetalle: false }"
+        ></ng-container>
+      </article>
+    </section>
+  </main>
+</div>
+
+<!-- Tabla seccionada y totalizada por forma de pago -->
+<ng-template
+  #tablaResumen
+  let-tabla="tabla"
+  let-secciones="secciones"
+  let-totales="totales"
+  let-transacciones="transacciones"
+  let-conDetalle="conDetalle"
+>
+  <div class="table-wrap">
+    <table class="cierre-tabla resumen-tabla">
+      <thead>
+        <tr>
+          <th>Año</th>
+          <th>Usuario</th>
+          <th>Participante</th>
+          <th>Titular</th>
+          <th>Tipo</th>
+          <th class="num">Transacciones</th>
+          <th class="num col-gastado">Gastado</th>
+          <th class="num col-capital">Capital<br />pagado</th>
+          <th class="num col-intereses">Intereses<br />pagados</th>
+          <th class="num col-total">Total<br />pagado</th>
+          <th *ngIf="conDetalle"></th>
+        </tr>
+      </thead>
+
+      <tbody
+        *ngFor="let seccion of secciones; trackBy: trackSeccion"
+        class="cierre-seccion acordeon-seccion"
+        [class.abierta]="isSeccionAbierta(tabla, seccion.key)"
+      >
+        <tr
+          class="acordeon-header"
+          tabindex="0"
+          role="button"
+          [attr.aria-expanded]="isSeccionAbierta(tabla, seccion.key)"
+          (click)="toggleSeccion(tabla, seccion.key)"
+          (keydown.enter)="toggleSeccion(tabla, seccion.key)"
+          (keydown.space)="$event.preventDefault(); toggleSeccion(tabla, seccion.key)"
+        >
+          <td colspan="5">
+            <span class="acordeon-caret" aria-hidden="true">&#9656;</span>
+            <strong>{{ seccion.nombre }}</strong>
+          </td>
+          <td class="num">{{ seccion.transacciones ?? '-' }}</td>
+          <td class="num col-gastado">${{ seccion.totales.gastado | number: '1.2-2' }}</td>
+          <td class="num col-capital">${{ seccion.totales.pagado | number: '1.2-2' }}</td>
+          <td class="num col-intereses">${{ seccion.totales.intereses | number: '1.2-2' }}</td>
+          <td class="num col-total"><strong>${{ seccion.totales.totalPagado | number: '1.2-2' }}</strong></td>
+          <td *ngIf="conDetalle"></td>
+        </tr>
+
+        <ng-container *ngIf="isSeccionAbierta(tabla, seccion.key)">
+          <tr *ngFor="let item of seccion.items; trackBy: trackFila" class="acordeon-fila">
+            <td>{{ item.anio }}</td>
+            <td>{{ item.nombre_usuario || 'Usuario ' + item.id_usuario }}</td>
+            <td>{{ item.nombre_participante || 'Participante ' + item.id_participante }}</td>
+            <td>
+              <span class="cierre-badge" [class.titular]="item.es_titular">
+                {{ item.es_titular ? 'Si' : 'No' }}
+              </span>
+            </td>
+            <td>{{ item.nombre_tipo_transaccion || '-' }}</td>
+            <td class="num">{{ item.cantidad_transacciones }}</td>
+            <td class="num col-gastado">${{ toNumber(item.monto_gastado) | number: '1.2-2' }}</td>
+            <td class="num col-capital">${{ toNumber(item.monto_pagado) | number: '1.2-2' }}</td>
+            <td class="num col-intereses">${{ toNumber(item.intereses_pagados) | number: '1.2-2' }}</td>
+            <td class="num col-total"><strong>${{ toNumber(item.total_pagado) | number: '1.2-2' }}</strong></td>
+            <td *ngIf="conDetalle">
+              <button type="button" class="secondary-button cierre-detalle-btn" (click)="verDetalle(item, seccion)">
+                Ver detalle
+              </button>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+
+      <tfoot>
+        <tr class="cierre-total">
+          <td colspan="5">Total general</td>
+          <td class="num">{{ transacciones ?? '-' }}</td>
+          <td class="num col-gastado">${{ totales.gastado | number: '1.2-2' }}</td>
+          <td class="num col-capital">${{ totales.pagado | number: '1.2-2' }}</td>
+          <td class="num col-intereses">${{ totales.intereses | number: '1.2-2' }}</td>
+          <td class="num col-total">${{ totales.totalPagado | number: '1.2-2' }}</td>
+          <td *ngIf="conDetalle"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</ng-template>
+
+<!-- Modal de detalle de una fila -->
+<div *ngIf="detalleModal as modal" class="cierre-modal-backdrop" (click)="cerrarDetalle()">
+  <section class="cierre-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <header class="cierre-modal-header">
+      <div>
+        <p class="panel-title">Detalle de la fila</p>
+        <h3>{{ modal.fila.nombre_participante || 'Participante ' + modal.fila.id_participante }}</h3>
+        <p class="cierre-modal-sub">
+          {{ modal.fila.nombre_usuario || 'Usuario ' + modal.fila.id_usuario }} ·
+          {{ modal.fila.nombre_tipo_transaccion || (detalleEsCredito ? 'Credito' : 'Debito') }} ·
+          {{ modal.nombre_forma_pago }} · {{ modal.fila.anio }}
+        </p>
+      </div>
+      <button type="button" class="secondary-button" (click)="cerrarDetalle()">Cerrar</button>
+    </header>
+
+    <p *ngIf="modal.loading" class="empty-text">Cargando detalle...</p>
+    <div *ngIf="modal.error" class="empty-box">{{ modal.error }}</div>
+
+    <div *ngIf="!modal.loading && !modal.error" class="detalle-tipos">
+      <span class="detalle-tipo" [class.detalle-debito]="!detalleEsCredito" [class.detalle-credito]="detalleEsCredito">
+        Total {{ detalleEsCredito ? 'credito' : 'debito' }}:
+        <strong>${{ (detalleEsCredito ? detalleTotalesPorTipo.credito : detalleTotalesPorTipo.debito) | number: '1.2-2' }}</strong>
+      </span>
+      <span class="detalle-tipo detalle-registros">
+        Registros: <strong>{{ modal.items.length }}</strong>
+      </span>
+    </div>
+
+    <div *ngIf="!modal.loading && !modal.error" class="table-wrap cierre-modal-tabla">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Fecha</th>
+            <th>Descripcion</th>
+            <th>Categoria</th>
+            <th>Cuota</th>
+            <th>Fecha<br />pago</th>
+            <th class="num">Monto</th>
+            <th class="num">Capital<br />pagado</th>
+            <th class="num">Intereses<br />pagados</th>
+            <th class="num">Total<br />pagado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let cuota of modal.items">
+            <td>{{ cuota.id_transaccion }}</td>
+            <td class="cierre-fecha">{{ cuota.fecha }}</td>
+            <td class="cierre-descripcion">{{ cuota.descripcion || cuota.comentario || '-' }}</td>
+            <td>{{ cuota.nombre_categoria || '-' }}</td>
+            <td>{{ cuota.numero_cuota }}/{{ cuota.total_cuotas }}</td>
+            <td class="cierre-fecha">{{ cuota.fecha_pago || '-' }}</td>
+            <td class="num">${{ toNumber(cuota.monto) | number: '1.2-2' }}</td>
+            <td class="num">${{ toNumber(cuota.monto_pagado) | number: '1.2-2' }}</td>
+            <td class="num">${{ toNumber(cuota.intereses_pagados) | number: '1.2-2' }}</td>
+            <td class="num">${{ toNumber(cuota.total_pagado) | number: '1.2-2' }}</td>
+          </tr>
+          <tr *ngIf="modal.items.length === 0">
+            <td colspan="10" class="empty-text">Sin cuotas para esta fila.</td>
+          </tr>
+        </tbody>
+        <tfoot *ngIf="modal.items.length > 0">
+          <tr class="cierre-total">
+            <td colspan="6">Total ({{ modal.items.length }} cuotas)</td>
+            <td class="num">${{ detalleTotales.monto | number: '1.2-2' }}</td>
+            <td class="num">${{ detalleTotales.pagado | number: '1.2-2' }}</td>
+            <td class="num">${{ detalleTotales.intereses | number: '1.2-2' }}</td>
+            <td class="num">${{ detalleTotales.total | number: '1.2-2' }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+</div>

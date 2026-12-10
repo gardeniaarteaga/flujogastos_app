@@ -33,6 +33,7 @@ const MAINTENANCE_ROUTES = [
   '/entidades-financieras',
   '/tipo-entidad',
   '/tipo-producto',
+  '/cierre-anual',
   '/usuarios',
 ];
 
@@ -41,12 +42,14 @@ const OTHER_MAINTENANCE_ROUTES = [
   '/entidades-financieras',
   '/tipo-entidad',
   '/tipo-producto',
+  '/cierre-anual',
 ];
 
 const REPORTES_ROUTES = [
   '/reportes/analisis-financiero',
   '/reportes/gastos-por-categoria',
   '/reportes/plan-deudas',
+  '/reportes/resumen-anual',
 ];
 
 type SidebarGroup = 'resumen' | 'maintenance' | 'reportes';

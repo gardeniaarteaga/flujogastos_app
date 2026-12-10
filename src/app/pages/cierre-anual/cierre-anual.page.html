@@ -1,0 +1,318 @@
+<div class="module-page" [class.sidebar-collapsed]="sidebarCollapsed">
+  <aside class="sidebar" appSidebar [(collapsed)]="sidebarCollapsed"></aside>
+
+  <main class="content">
+    <app-session-strip></app-session-strip>
+
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Mantenimiento · Administrador</p>
+        <h2>Cierre anual</h2>
+        <p class="lead">
+          Consolida por forma de pago las transacciones del anio de todos los usuarios que ya estan
+          totalmente pagadas y luego las borra para mantener liviano el sistema.
+        </p>
+      </div>
+    </header>
+
+    <section class="cierre-workspace">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Paso 1</p>
+            <h3>Vista previa del cierre</h3>
+          </div>
+          <span class="pill">Solo lectura</span>
+        </div>
+
+        <div class="cierre-controls">
+          <div class="field">
+            <label for="cierre_anio">Anio</label>
+            <select
+              id="cierre_anio"
+              [(ngModel)]="anioSeleccionado"
+              (ngModelChange)="onAnioChange()"
+              [disabled]="loadingPreview || ejecutando"
+            >
+              <option *ngFor="let anio of aniosDisponibles" [ngValue]="anio">{{ anio }}</option>
+            </select>
+          </div>
+
+          <button type="button" (click)="loadPreview()" [disabled]="loadingPreview || ejecutando">
+            {{ loadingPreview ? 'Consultando...' : 'Ver vista previa' }}
+          </button>
+        </div>
+
+        <ul class="cierre-rules">
+          <li>Incluye las transacciones de todos los usuarios.</li>
+          <li>Solo transacciones con fecha del anio seleccionado.</li>
+          <li>Todas sus cuotas deben estar pagadas: sin saldo ni intereses pendientes.</li>
+          <li>No se incluyen transacciones anuladas ni pagos variables con cuotas futuras.</li>
+        </ul>
+
+        <div *ngIf="ultimoCierre" class="cierre-resultado">
+          <div>
+            <strong>Cierre {{ ultimoCierre.anio }} ejecutado.</strong>
+            Se borraron {{ ultimoCierre.transacciones_eliminadas }} transacciones y
+            {{ ultimoCierre.cuotas_eliminadas }} cuotas.
+            <span *ngIf="ultimoCierre.reporte.ruta_servidor" class="cierre-resultado-ruta">
+              Copia en el servidor: {{ ultimoCierre.reporte.ruta_servidor }}
+            </span>
+          </div>
+          <button type="button" class="secondary-button" (click)="descargarReporte()">
+            Descargar reporte .txt
+          </button>
+        </div>
+
+        <ng-container *ngIf="preview">
+          <div *ngIf="!hayPendientesDeCierre" class="empty-box">
+            No hay transacciones del {{ preview.anio }} totalmente pagadas para cerrar.
+          </div>
+
+          <ng-container *ngIf="hayPendientesDeCierre">
+            <div class="cierre-stats">
+              <div class="cierre-stat">
+                <span>Usuarios</span>
+                <strong>{{ preview.usuarios }}</strong>
+              </div>
+              <div class="cierre-stat">
+                <span>Transacciones</span>
+                <strong>{{ preview.transacciones }}</strong>
+              </div>
+              <div class="cierre-stat">
+                <span>Cuotas</span>
+                <strong>{{ preview.cuotas }}</strong>
+              </div>
+              <div class="cierre-stat">
+                <span>Monto gastado</span>
+                <strong>${{ previewTotales.gastado | number: '1.2-2' }}</strong>
+              </div>
+              <div class="cierre-stat">
+                <span>Total pagado</span>
+                <strong>${{ previewTotales.totalPagado | number: '1.2-2' }}</strong>
+              </div>
+            </div>
+
+            <p class="cierre-nota">
+              Cada fila es lo que se guardaria en el consolidado. <strong>Nueva</strong>: se crea la
+              fila. <strong>Se suma</strong>: ya existe y los montos se acumulan.
+            </p>
+
+            <ng-container
+              [ngTemplateOutlet]="tablaConsolidado"
+              [ngTemplateOutletContext]="{ secciones: previewSecciones, totales: previewTotales, transacciones: previewTransacciones, conDetalle: true }"
+            ></ng-container>
+
+            <div class="cierre-danger">
+              <div>
+                <p class="panel-title">Paso 2</p>
+                <h3>Ejecutar cierre anual</h3>
+                <p>
+                  Guarda estos montos en el consolidado y <strong>borra de forma permanente</strong>
+                  {{ preview.transacciones }} transacciones, {{ preview.cuotas }} cuotas y
+                  {{ preview.notificaciones }} notificaciones. La informacion borrada no se puede
+                  recuperar; al terminar se descarga un reporte .txt con todo lo eliminado.
+                </p>
+              </div>
+              <button
+                type="button"
+                class="danger-button"
+                (click)="ejecutarCierre()"
+                [disabled]="ejecutando || loadingPreview"
+              >
+                {{ ejecutando ? 'Cerrando...' : 'Ejecutar cierre ' + preview.anio }}
+              </button>
+            </div>
+          </ng-container>
+        </ng-container>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-title">Historico</p>
+            <h3>Consolidado guardado {{ anioSeleccionado }}</h3>
+          </div>
+          <button type="button" class="secondary-button" (click)="loadConsolidado()" [disabled]="loadingConsolidado">
+            Recargar
+          </button>
+        </div>
+
+        <p *ngIf="loadingConsolidado" class="empty-text">Cargando consolidado...</p>
+
+        <div *ngIf="!loadingConsolidado && consolidado.length === 0" class="empty-box">
+          Aun no hay montos consolidados para el {{ anioSeleccionado }}.
+        </div>
+
+        <ng-container *ngIf="!loadingConsolidado && consolidado.length > 0">
+          <ng-container
+            [ngTemplateOutlet]="tablaConsolidado"
+            [ngTemplateOutletContext]="{ secciones: consolidadoSecciones, totales: consolidadoTotales, transacciones: null, conDetalle: false }"
+          ></ng-container>
+        </ng-container>
+      </article>
+    </section>
+  </main>
+</div>
+
+<!-- Tabla seccionada y totalizada por forma de pago -->
+<ng-template
+  #tablaConsolidado
+  let-secciones="secciones"
+  let-totales="totales"
+  let-transacciones="transacciones"
+  let-conDetalle="conDetalle"
+>
+  <div class="table-wrap">
+    <table class="cierre-tabla">
+      <thead>
+        <tr>
+          <th>Anio</th>
+          <th>Usuario</th>
+          <th>Participante</th>
+          <th>Titular</th>
+          <th>Tipo</th>
+          <th class="num">Transacciones</th>
+          <th class="num">Cuotas</th>
+          <th class="num">Gastado</th>
+          <th class="num">Capital pagado</th>
+          <th class="num">Intereses pagados</th>
+          <th class="num">Total pagado</th>
+          <th *ngIf="conDetalle">Resultado</th>
+          <th *ngIf="conDetalle"></th>
+        </tr>
+      </thead>
+
+      <tbody *ngFor="let seccion of secciones; trackBy: trackSeccion" class="cierre-seccion">
+        <tr class="cierre-seccion-header">
+          <td [attr.colspan]="conDetalle ? 13 : 11">
+            Forma de pago: <strong>{{ seccion.nombre }}</strong>
+          </td>
+        </tr>
+
+        <tr *ngFor="let item of seccion.items; trackBy: trackFila">
+          <td>{{ item.anio }}</td>
+          <td>{{ item.nombre_usuario || 'Usuario ' + item.id_usuario }}</td>
+          <td>{{ item.nombre_participante || 'Participante ' + item.id_participante }}</td>
+          <td>
+            <span class="cierre-badge" [class.titular]="item.es_titular">
+              {{ item.es_titular ? 'Si' : 'No' }}
+            </span>
+          </td>
+          <td>{{ item.nombre_tipo_transaccion || '-' }}</td>
+          <td class="num">{{ item.cantidad_transacciones }}</td>
+          <td class="num">{{ item.cantidad_cuotas }}</td>
+          <td class="num">${{ toNumber(item.monto_gastado) | number: '1.2-2' }}</td>
+          <td class="num">${{ toNumber(item.monto_pagado) | number: '1.2-2' }}</td>
+          <td class="num">${{ toNumber(item.intereses_pagados) | number: '1.2-2' }}</td>
+          <td class="num"><strong>${{ toNumber(item.total_pagado) | number: '1.2-2' }}</strong></td>
+          <td *ngIf="conDetalle">
+            <span
+              *ngIf="estadoFila(item) as estado"
+              class="cierre-estado-fila"
+              [class.nueva]="estado === 'nueva'"
+              [class.acumulada]="estado === 'acumulada'"
+            >
+              {{ estadoFilaLabels[estado] }}
+            </span>
+          </td>
+          <td *ngIf="conDetalle">
+            <button type="button" class="secondary-button cierre-detalle-btn" (click)="verDetalle(item)">
+              Ver detalle
+            </button>
+          </td>
+        </tr>
+
+        <tr class="cierre-subtotal">
+          <td colspan="5">Subtotal {{ seccion.nombre }}</td>
+          <td class="num">{{ seccion.transacciones ?? '-' }}</td>
+          <td class="num">{{ seccion.totales.cuotas }}</td>
+          <td class="num">${{ seccion.totales.gastado | number: '1.2-2' }}</td>
+          <td class="num">${{ seccion.totales.pagado | number: '1.2-2' }}</td>
+          <td class="num">${{ seccion.totales.intereses | number: '1.2-2' }}</td>
+          <td class="num">${{ seccion.totales.totalPagado | number: '1.2-2' }}</td>
+          <td *ngIf="conDetalle" colspan="2"></td>
+        </tr>
+      </tbody>
+
+      <tfoot>
+        <tr class="cierre-total">
+          <td colspan="5">Total general</td>
+          <td class="num">{{ transacciones ?? '-' }}</td>
+          <td class="num">{{ totales.cuotas }}</td>
+          <td class="num">${{ totales.gastado | number: '1.2-2' }}</td>
+          <td class="num">${{ totales.pagado | number: '1.2-2' }}</td>
+          <td class="num">${{ totales.intereses | number: '1.2-2' }}</td>
+          <td class="num">${{ totales.totalPagado | number: '1.2-2' }}</td>
+          <td *ngIf="conDetalle" colspan="2"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</ng-template>
+
+<!-- Modal de detalle de una fila -->
+<div *ngIf="detalleModal as modal" class="cierre-modal-backdrop" (click)="cerrarDetalle()">
+  <section class="cierre-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <header class="cierre-modal-header">
+      <div>
+        <p class="panel-title">Detalle de la fila</p>
+        <h3>{{ modal.fila.nombre_participante || 'Participante ' + modal.fila.id_participante }}</h3>
+        <p class="cierre-modal-sub">
+          {{ modal.fila.nombre_usuario || 'Usuario ' + modal.fila.id_usuario }} ·
+          {{ modal.fila.nombre_tipo_transaccion || '-' }} ·
+          {{ modal.fila.nombre_metodo_pago || 'Sin forma de pago' }} · {{ modal.fila.anio }}
+        </p>
+      </div>
+      <button type="button" class="secondary-button" (click)="cerrarDetalle()">Cerrar</button>
+    </header>
+
+    <p *ngIf="modal.loading" class="empty-text">Cargando detalle...</p>
+    <div *ngIf="modal.error" class="empty-box">{{ modal.error }}</div>
+
+    <div *ngIf="!modal.loading && !modal.error" class="table-wrap cierre-modal-tabla">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Fecha</th>
+            <th>Descripcion</th>
+            <th>Categoria</th>
+            <th>Cuota</th>
+            <th>Fecha pago</th>
+            <th class="num">Monto</th>
+            <th class="num">Capital pagado</th>
+            <th class="num">Intereses pagados</th>
+            <th class="num">Total pagado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let cuota of modal.items">
+            <td>{{ cuota.id_transaccion }}</td>
+            <td class="cierre-fecha">{{ cuota.fecha }}</td>
+            <td class="cierre-descripcion">{{ cuota.descripcion || cuota.comentario || '-' }}</td>
+            <td>{{ cuota.nombre_categoria || '-' }}</td>
+            <td>{{ cuota.numero_cuota }}/{{ cuota.total_cuotas }}</td>
+            <td class="cierre-fecha">{{ cuota.fecha_pago || '-' }}</td>
+            <td class="num">${{ toNumber(cuota.monto) | number: '1.2-2' }}</td>
+            <td class="num">${{ toNumber(cuota.monto_pagado) | number: '1.2-2' }}</td>
+            <td class="num">${{ toNumber(cuota.intereses_pagados) | number: '1.2-2' }}</td>
+            <td class="num">${{ toNumber(cuota.total_pagado) | number: '1.2-2' }}</td>
+          </tr>
+          <tr *ngIf="modal.items.length === 0">
+            <td colspan="10" class="empty-text">Sin cuotas para esta fila.</td>
+          </tr>
+        </tbody>
+        <tfoot *ngIf="modal.items.length > 0">
+          <tr class="cierre-total">
+            <td colspan="6">Total ({{ modal.items.length }} cuotas)</td>
+            <td class="num">${{ detalleTotales.monto | number: '1.2-2' }}</td>
+            <td class="num">${{ detalleTotales.pagado | number: '1.2-2' }}</td>
+            <td class="num">${{ detalleTotales.intereses | number: '1.2-2' }}</td>
+            <td class="num">${{ detalleTotales.total | number: '1.2-2' }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+</div>

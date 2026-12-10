@@ -1,0 +1,279 @@
+:host {
+  display: block;
+  min-height: 100dvh;
+}
+
+.cierre-workspace {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.cierre-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.85rem;
+}
+
+.cierre-controls .field {
+  min-width: 10rem;
+  margin: 0;
+}
+
+.cierre-rules {
+  margin: 1rem 0;
+  padding-left: 1.15rem;
+  color: var(--color-text-soft, #64748b);
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.cierre-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.cierre-stat {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 0.9rem;
+  background: rgba(248, 250, 252, 0.85);
+}
+
+.cierre-stat span {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.cierre-stat strong {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--color-heading, #0f172a);
+}
+
+.cierre-badge {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(234, 88, 12, 0.12);
+  color: #c2410c;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.cierre-badge.titular {
+  background: rgba(47, 111, 237, 0.12);
+  color: #2f6fed;
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cierre-estado-fila {
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cierre-estado-fila.nueva {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.cierre-estado-fila.acumulada {
+  background: rgba(234, 88, 12, 0.14);
+  color: #c2410c;
+}
+
+.cierre-nota {
+  margin: 1rem 0 0.6rem;
+  color: #475569;
+  font-size: 0.86rem;
+}
+
+.cierre-tabla td {
+  white-space: nowrap;
+}
+
+/* Encabezados en varias lineas para que la tabla no se desborde. */
+.cierre-tabla th,
+.cierre-modal-tabla th {
+  white-space: normal;
+  min-width: 4.5rem;
+  vertical-align: bottom;
+  line-height: 1.25;
+}
+
+.cierre-detalle-btn {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+.cierre-seccion-header td {
+  padding-top: 0.9rem;
+  background: rgba(47, 111, 237, 0.08);
+  color: #1e3a8a;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.cierre-subtotal td {
+  background: rgba(148, 163, 184, 0.12);
+  font-weight: 700;
+  border-bottom: 2px solid rgba(148, 163, 184, 0.45);
+}
+
+.cierre-total td {
+  background: rgba(15, 23, 42, 0.06);
+  font-weight: 800;
+  border-top: 2px solid rgba(15, 23, 42, 0.35);
+}
+
+.cierre-danger {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 14px;
+  background: rgba(220, 38, 38, 0.05);
+}
+
+.cierre-danger > div {
+  flex: 1 1 360px;
+}
+
+.cierre-danger h3 {
+  margin: 0.15rem 0 0.35rem;
+}
+
+.cierre-danger p {
+  margin: 0;
+  color: #7f1d1d;
+  font-size: 0.88rem;
+}
+
+.danger-button {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.danger-button:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.cierre-resultado {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(22, 163, 74, 0.35);
+  border-radius: 12px;
+  background: rgba(22, 163, 74, 0.06);
+  color: #14532d;
+  font-size: 0.88rem;
+}
+
+.cierre-resultado-ruta {
+  display: block;
+  margin-top: 0.2rem;
+  color: #475569;
+  font-size: 0.78rem;
+  word-break: break-all;
+}
+
+.cierre-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+}
+
+.cierre-modal {
+  width: min(1120px, 100%);
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  display: grid;
+  gap: 1rem;
+  padding: 1.35rem;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 1.4rem 3rem rgba(15, 23, 42, 0.28);
+}
+
+.cierre-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.cierre-modal-header h3 {
+  margin: 0.15rem 0 0.1rem;
+  font-size: 1.35rem;
+}
+
+.cierre-modal-sub {
+  margin: 0;
+  color: #475569;
+  font-size: 0.88rem;
+}
+
+.cierre-modal-tabla {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+@media (max-width: 720px) {
+  .cierre-modal-backdrop {
+    padding: 0;
+    place-items: stretch;
+  }
+
+  .cierre-modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+}
+
+/* Modal: fechas y montos en una sola linea; la descripcion es la que se ajusta. */
+.cierre-modal-tabla td {
+  white-space: nowrap;
+}
+
+.cierre-modal-tabla td.cierre-fecha {
+  min-width: 6.5rem;
+}
+
+.cierre-modal-tabla td.cierre-descripcion {
+  white-space: normal;
+  min-width: 12rem;
+}

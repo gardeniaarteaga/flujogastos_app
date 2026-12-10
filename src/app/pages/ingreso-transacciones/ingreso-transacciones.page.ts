@@ -559,7 +559,7 @@ export class IngresoTransaccionesPage implements OnInit {
     this.titularCuotaUnicaPagadaControl.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        this.syncSharedExpenseEstadoForTitularCuotaUnica();
+        this.syncSharedExpenseEstadoForTitularCuotaUnica(true);
         this.updateEstadoRegistroPreview();
       });
 
@@ -2430,6 +2430,16 @@ export class IngresoTransaccionesPage implements OnInit {
   onEstadoIngresoChange(): void {
     const estadoId = this.transaccionForm.controls.id_estado.value;
     this.syncEstadoTransaccionFromId(estadoId);
+
+    // Si el usuario elige un estado distinto al que deriva "Marcar Pagada",
+    // desmarcar la casilla para que su eleccion manual prevalezca.
+    if (this.isSharedExpenseMode && this.isTitularCuotaUnicaPagadaSelected) {
+      const estadoElegido = this.transaccionForm.controls.estado_transaccion.value?.trim().toUpperCase();
+      if (estadoElegido !== this.resolveTitularCuotaUnicaPagadaEstadoName()) {
+        this.titularCuotaUnicaPagadaControl.setValue(false, { emitEvent: false });
+      }
+    }
+
     this.syncIngresoPagadoCuotasProgramacion();
     this.updateEstadoRegistroPreview();
   }
@@ -2790,6 +2800,47 @@ export class IngresoTransaccionesPage implements OnInit {
 
   private normalizeDecimalValue(value: number): number {
     return this.centsToAmount(this.toCents(Math.max(0, value)));
+  }
+
+  /**
+   * Centavos que corresponden a un porcentaje del total. El epsilon evita que el
+   * ruido de punto flotante (p. ej. 1998.9999999) haga perder un centavo con floor.
+   */
+  private getCentavosFromPorcentaje(totalMontoCentavos: number, porcentaje: number): number {
+    if (totalMontoCentavos <= 0) {
+      return 0;
+    }
+
+    return Math.floor((totalMontoCentavos * porcentaje) / 100 + 1e-6);
+  }
+
+  /**
+   * Monto de un grupo a partir de su porcentaje. Si el monto actual ya produce ese
+   * mismo porcentaje (el porcentaje se derivó de él), se conserva tal cual para no
+   * perder centavos por el redondeo del porcentaje a 6 decimales.
+   */
+  private resolveMontoFromPorcentaje(
+    group: ParticipanteDetalleForm,
+    totalMonto: number,
+    porcentaje: number,
+  ): number {
+    const totalMontoCentavos = this.toCents(totalMonto);
+
+    if (totalMontoCentavos <= 0) {
+      return 0;
+    }
+
+    const montoActual = this.getGroupMontoTarget(group);
+
+    if (
+      montoActual > 0 &&
+      this.toCents(montoActual) <= totalMontoCentavos &&
+      this.normalizePercentageValue((montoActual / totalMonto) * 100) === porcentaje
+    ) {
+      return montoActual;
+    }
+
+    return this.centsToAmount(this.getCentavosFromPorcentaje(totalMontoCentavos, porcentaje));
   }
 
   private sanitizeMoneyInputValue(value: string): string {
@@ -3754,7 +3805,7 @@ export class IngresoTransaccionesPage implements OnInit {
     this.syncSharedExpenseEstadoForTitularCuotaUnica();
   }
 
-  private syncSharedExpenseEstadoForTitularCuotaUnica(): void {
+  private syncSharedExpenseEstadoForTitularCuotaUnica(fromCheckboxChange = false): void {
     if (!this.isSharedExpenseMode) {
       return;
     }
@@ -3766,7 +3817,11 @@ export class IngresoTransaccionesPage implements OnInit {
     }
 
     if (!this.isTitularCuotaUnicaPagadaSelected) {
-      this.setEstadoTransaccionByName('PENDIENTE');
+      // Solo volver a PENDIENTE cuando el usuario desmarca "Marcar Pagada";
+      // si no, respetar el estado elegido manualmente en el combo.
+      if (fromCheckboxChange) {
+        this.setEstadoTransaccionByName('PENDIENTE');
+      }
       return;
     }
 
@@ -3876,14 +3931,10 @@ export class IngresoTransaccionesPage implements OnInit {
       const totalMonto = this.normalizeDecimalValue(
         Number(this.transaccionForm.controls.monto.value ?? 0),
       );
-      const totalMontoCentavos = this.toCents(totalMonto);
       const porcentaje = this.normalizePercentageValue(
         Number(group.controls.porcentaje.value ?? 0),
       );
-      const monto =
-        totalMontoCentavos > 0
-          ? this.centsToAmount(Math.floor((totalMontoCentavos * porcentaje) / 100))
-          : 0;
+      const monto = this.resolveMontoFromPorcentaje(group, totalMonto, porcentaje);
 
       group.controls.monto.setValue(this.getMontoInputValueForTarget(group, monto), {
         emitEvent: false,
@@ -3906,14 +3957,10 @@ export class IngresoTransaccionesPage implements OnInit {
     const totalMonto = this.normalizeDecimalValue(
       Number(this.transaccionForm.controls.monto.value ?? 0),
     );
-    const totalMontoCentavos = this.toCents(totalMonto);
     const porcentaje = this.normalizePercentageValue(
       Number(group.controls.porcentaje.value ?? 0),
     );
-    const monto =
-      totalMontoCentavos > 0
-        ? this.centsToAmount(Math.floor((totalMontoCentavos * porcentaje) / 100))
-        : 0;
+    const monto = this.resolveMontoFromPorcentaje(group, totalMonto, porcentaje);
 
     group.controls.monto.setValue(this.getMontoInputValueForTarget(group, monto), { emitEvent: false });
     group.controls.monto.updateValueAndValidity({ emitEvent: false });
@@ -4342,8 +4389,7 @@ export class IngresoTransaccionesPage implements OnInit {
       }
 
       const porcentaje = this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0));
-      const montoCentavos =
-        totalMontoCentavos > 0 ? Math.floor((totalMontoCentavos * porcentaje) / 100) : 0;
+      const montoCentavos = this.getCentavosFromPorcentaje(totalMontoCentavos, porcentaje);
 
       assignedMontoCentavos += montoCentavos;
       group.controls.monto.setValue(

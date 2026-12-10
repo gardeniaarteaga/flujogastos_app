@@ -47,6 +47,21 @@ type ProgramacionCuotaTipo = 'ninguna' | 'dia_mes' | 'quincenal' | 'fin_mes';
 type ModoCuotas = 'fijas' | 'divididas';
 const TIPO_CUOTA_FIJA_ID = 1;
 const TIPO_CUOTA_VARIABLE_ID = 2;
+const VARIABLE_CUOTAS_MAX_AGREGAR = 60;
+
+interface DetailParticipantSection {
+  id_participante: number;
+  nombre: string;
+  esTitular: boolean;
+  esUsuarioLogueado: boolean;
+  cuotas: ParticipanteDetalleListado[];
+}
+
+interface VariableCuotasPatron {
+  tipo: 'dia_mes' | 'quincenal' | 'fin_mes' | 'intervalo';
+  dia: number | null;
+  intervaloDias: number | null;
+}
 const ESTADO_TRANSACCION_ANULADA_ID = 2;
 const PRIORITY_WINDOW_DAYS = 7;
 const QUICK_PAY_DEFAULT_PRIORITY_WINDOW_DAYS = 15;
@@ -450,8 +465,9 @@ export class ListadoTransaccionesPage implements OnInit {
   notaTooltipY = 0;
   private paymentModalOpenedAt = 0;
   detailModalTransaccion: TransaccionListado | null = null;
-  detailModalCuotasPage = 1;
-  detailExpandedParticipanteIds = new Set<number>();
+  readonly detailModalCuotasPageSize = 10;
+  private detailSeccionesAbiertas = new Map<number, boolean>();
+  private detailSeccionesPagina = new Map<number, number>();
   applyingBulkQuickPayments = false;
   selectedQuickPayDetalleIds = new Set<number>();
   montoAplicarDrafts: Record<number, string> = {};
@@ -657,6 +673,11 @@ export class ListadoTransaccionesPage implements OnInit {
 
   @HostListener('document:keydown.escape', ['$event'])
   handleEscapeKey(event: Event): void {
+    // Escape en un dialogo (p. ej. pedir cantidad de cuotas) solo cierra el dialogo.
+    if (this.alerts.isOpen()) {
+      return;
+    }
+
     if (this.particFilterMenuOpen) {
       event.preventDefault();
       this.particFilterMenuOpen = false;
@@ -1759,6 +1780,14 @@ export class ListadoTransaccionesPage implements OnInit {
     );
   }
 
+  /** Estado mostrado en el encabezado del editor: sigue al estado calculado del formulario. */
+  get editModalEstadoHeaderName(): string | null {
+    const estadoId = this.transaccionForm.controls.id_estado.value;
+    const estado = this.estadosTransaccion.find((item) => item.id_estado === estadoId);
+
+    return estado?.nombre_estado ?? this.selectedTransaccion?.nombre_estado ?? null;
+  }
+
   get estadosPagoEdicionDisponibles(): CatalogoEstadoTransaccion[] {
     const estadoActualId = this.transaccionForm.controls.id_estado.value;
 
@@ -1925,7 +1954,10 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   get canAddZeroBalanceGeneralCuota(): boolean {
-    return this.getZeroBalanceParticipantGroups().length > 0;
+    return (
+      this.isVariablePaymentTransactionInEditor &&
+      this.getZeroBalanceParticipantGroups().length > 0
+    );
   }
 
   getZeroBalanceParticipantGroups(): ParticipanteDetalleForm[] {
@@ -2200,13 +2232,218 @@ export class ListadoTransaccionesPage implements OnInit {
     );
   }
 
-  addZeroBalanceGeneralCuota(): void {
+  /**
+   * Solo pagos variables: amplia el plazo agregando una cuota en 0.00 al final para
+   * todos los participantes, sin recalcular montos ni fechas de las cuotas existentes.
+   * Asi no hace falta crear otra transaccion cuando solo se extiende el tiempo.
+   */
+  async addZeroBalanceGeneralCuota(): Promise<void> {
     if (!this.canAddZeroBalanceGeneralCuota) {
       return;
     }
 
-    this.applyZeroBalanceGeneralCuotasCount(this.getZeroBalanceGeneralCuotasCount() + 1);
+    const cuotasActuales = this.getZeroBalanceGeneralCuotasCount();
+    const patron = this.resolveVariableCuotasPatron();
+    const cantidad = await this.alerts.promptInteger(
+      'Agregar cuotas',
+      `La transaccion tiene ${cuotasActuales} ${cuotasActuales === 1 ? 'cuota' : 'cuotas'}. ` +
+        `Las nuevas se crean en 0.00 y siguen el patron: ${this.describeVariableCuotasPatron(patron)}.`,
+      {
+        min: 1,
+        max: VARIABLE_CUOTAS_MAX_AGREGAR,
+        defaultValue: 1,
+        inputLabel: 'Cantidad de cuotas a agregar',
+        confirmButtonText: 'Agregar',
+      },
+    );
+
+    if (!cantidad || !this.editModalOpen || !this.canAddZeroBalanceGeneralCuota) {
+      return;
+    }
+
+    this.appendVariableCuotasEnCero(cantidad, patron);
+  }
+
+  /**
+   * Agrega `cantidad` cuotas en 0.00 al final para todos los participantes, sin tocar
+   * montos ni fechas de las cuotas existentes. Las fechas continuan el patron indicado.
+   */
+  private appendVariableCuotasEnCero(cantidad: number, patron: VariableCuotasPatron): void {
+    const groups = this.getZeroBalanceParticipantGroups();
+    const cuotasActuales = this.getZeroBalanceGeneralCuotasCount();
+    const fechaUltimaCuota =
+      cuotasActuales > 0 ? this.getZeroBalancePeriodDateIso(cuotasActuales - 1) : null;
+    const fechasNuevas: Array<string | null> = [];
+    let fechaAnterior = fechaUltimaCuota;
+
+    for (let i = 0; i < cantidad; i += 1) {
+      const siguiente = this.getNextFechaPorPatron(fechaAnterior, patron);
+      fechasNuevas.push(siguiente);
+      fechaAnterior = siguiente;
+    }
+
+    const totalCuotas = cuotasActuales + cantidad;
+
+    groups.forEach((group) => {
+      const cuotasArray = this.getCuotasArray(group);
+
+      while (cuotasArray.length < totalCuotas) {
+        const indice = cuotasArray.length;
+        // Un participante con menos cuotas que el resto toma la fecha del periodo existente.
+        const fecha =
+          indice < cuotasActuales
+            ? this.getZeroBalancePeriodDateIso(indice)
+            : (fechasNuevas[indice - cuotasActuales] ?? null);
+        cuotasArray.push(this.createCuotaGroup(0, fecha));
+      }
+
+      group.controls.cantidad_cuotas.setValue(cuotasArray.length, { emitEvent: false });
+      group.controls.cantidad_cuotas.updateValueAndValidity({ emitEvent: false });
+
+      // Se guarda la programacion detectada para que un refresco posterior respete el patron.
+      if (group.controls.tipo_programacion.value === 'ninguna' && patron.tipo !== 'intervalo') {
+        group.controls.tipo_programacion.setValue(patron.tipo, { emitEvent: false });
+        group.controls.dia_programado.setValue(patron.tipo === 'dia_mes' ? patron.dia : null, {
+          emitEvent: false,
+        });
+      }
+
+      this.syncCuotasPage(group);
+    });
+
+    this.ensureZeroBalancePeriodPercentagesForAll();
+    // Al ampliar el plazo el estado se recalcula (PAGADO -> PAGO PARCIAL) aunque se
+    // haya elegido uno a mano antes.
+    this.hasManualEstadoSelectionInEdit = false;
+    this.syncZeroBalanceSharedStateFromPeriods();
+    this.zeroBalanceFuturePeriodsExpanded = true;
     this.cdr.detectChanges();
+  }
+
+  /**
+   * Patron de fechas para cuotas nuevas: primero la configuracion de programacion de la
+   * transaccion; si no tiene, se deduce de las fechas de las cuotas existentes.
+   */
+  private resolveVariableCuotasPatron(): VariableCuotasPatron {
+    const tipoConfigurado = this.getZeroBalanceGeneralTipoProgramacion();
+
+    if (tipoConfigurado === 'quincenal' || tipoConfigurado === 'fin_mes') {
+      return { tipo: tipoConfigurado, dia: null, intervaloDias: null };
+    }
+
+    const diaConfigurado = this.getZeroBalanceGeneralDiaProgramado();
+
+    if (tipoConfigurado === 'dia_mes' && diaConfigurado) {
+      return {
+        tipo: 'dia_mes',
+        dia: this.normalizeDiaProgramado(Number(diaConfigurado)),
+        intervaloDias: null,
+      };
+    }
+
+    const fechas = this.getZeroBalancePeriodIndexes()
+      .map((periodIndex) => this.getZeroBalancePeriodDateIso(periodIndex))
+      .filter((fecha): fecha is string => Boolean(fecha));
+
+    if (fechas.length === 0) {
+      const fechaBase =
+        this.normalizeDateInputValue(this.transaccionForm.controls.fecha_transaccion.value ?? '') ??
+        this.formatDateInput(this.today);
+      return {
+        tipo: 'dia_mes',
+        dia: this.normalizeDiaProgramado(Number(fechaBase.slice(8, 10))),
+        intervaloDias: null,
+      };
+    }
+
+    const recientes = fechas.slice(-3).map((fecha) => this.parseIsoDate(fecha));
+    const esFinDeMes = (fecha: Date): boolean =>
+      fecha.getDate() === this.getEndOfMonthDate(fecha.getFullYear(), fecha.getMonth()).getDate();
+
+    if (recientes.length >= 2) {
+      const ultima = recientes[recientes.length - 1];
+      const penultima = recientes[recientes.length - 2];
+      const diferenciaDias = Math.round(
+        (ultima.getTime() - penultima.getTime()) / (24 * 60 * 60 * 1000),
+      );
+
+      if (diferenciaDias > 0 && diferenciaDias <= 20) {
+        const esQuincenal = [ultima, penultima].every(
+          (fecha) => fecha.getDate() === 15 || esFinDeMes(fecha),
+        );
+
+        return esQuincenal
+          ? { tipo: 'quincenal', dia: null, intervaloDias: null }
+          : { tipo: 'intervalo', dia: null, intervaloDias: diferenciaDias };
+      }
+
+      // Todas a fin de mes con al menos una que no sea dia 31 => patron fin de mes.
+      if (recientes.every(esFinDeMes) && recientes.some((fecha) => fecha.getDate() !== 31)) {
+        return { tipo: 'fin_mes', dia: null, intervaloDias: null };
+      }
+    }
+
+    // Mensual: el dia mayor de las ultimas fechas evita arrastrar el recorte de febrero.
+    const dia = Math.max(...recientes.map((fecha) => fecha.getDate()));
+    return { tipo: 'dia_mes', dia: this.normalizeDiaProgramado(dia), intervaloDias: null };
+  }
+
+  private describeVariableCuotasPatron(patron: VariableCuotasPatron): string {
+    switch (patron.tipo) {
+      case 'quincenal':
+        return 'quincenal (15 y fin de mes)';
+      case 'fin_mes':
+        return 'fin de cada mes';
+      case 'intervalo':
+        return `cada ${patron.intervaloDias} dias`;
+      default:
+        return `dia ${patron.dia} de cada mes`;
+    }
+  }
+
+  private getNextFechaPorPatron(
+    fechaAnteriorIso: string | null,
+    patron: VariableCuotasPatron,
+  ): string | null {
+    if (!fechaAnteriorIso) {
+      const fechaBase =
+        this.normalizeDateInputValue(this.transaccionForm.controls.fecha_transaccion.value ?? '') ??
+        this.formatDateInput(this.today);
+
+      switch (patron.tipo) {
+        case 'quincenal':
+          return this.buildFechasQuincenales(fechaBase, 1)[0] ?? null;
+        case 'fin_mes':
+          return this.buildFechasFinMes(fechaBase, 1)[0] ?? null;
+        default:
+          return (
+            this.buildFechasDiaMes(
+              fechaBase,
+              1,
+              patron.dia ?? this.normalizeDiaProgramado(Number(fechaBase.slice(8, 10))),
+            )[0] ?? null
+          );
+      }
+    }
+
+    const anterior = this.parseIsoDate(fechaAnteriorIso);
+    const year = anterior.getFullYear();
+    const nextMonth = anterior.getMonth() + 1;
+
+    switch (patron.tipo) {
+      case 'quincenal':
+        return this.formatDateInput(this.getNextQuincenalDate(anterior));
+      case 'fin_mes':
+        return this.formatDateInput(this.getEndOfMonthDate(year, nextMonth));
+      case 'intervalo':
+        return this.formatDateInput(
+          new Date(year, anterior.getMonth(), anterior.getDate() + (patron.intervaloDias ?? 30)),
+        );
+      default:
+        return this.formatDateInput(
+          this.createDateWithPreferredDay(year, nextMonth, patron.dia ?? anterior.getDate()),
+        );
+    }
   }
 
   onZeroBalancePeriodMontoInput(periodIndex: number, event?: Event): void {
@@ -3208,8 +3445,8 @@ export class ListadoTransaccionesPage implements OnInit {
   openDetailModal(transaccion: TransaccionListado, event?: Event): void {
     event?.stopPropagation();
     this.detailModalTransaccion = this.buildDetailModalTransaccion(transaccion);
-    this.detailModalCuotasPage = 1;
-    this.detailExpandedParticipanteIds = new Set();
+    this.detailSeccionesAbiertas = new Map();
+    this.detailSeccionesPagina = new Map();
 
     firstValueFrom(
       this.http
@@ -3234,7 +3471,8 @@ export class ListadoTransaccionesPage implements OnInit {
 
   closeDetailModal(): void {
     this.detailModalTransaccion = null;
-    this.detailModalCuotasPage = 1;
+    this.detailSeccionesAbiertas = new Map();
+    this.detailSeccionesPagina = new Map();
   }
 
   canPagarTransaccion(transaccion: TransaccionListado): boolean {
@@ -4706,7 +4944,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
     const detalles = this.buildDetallesEstadoSnapshotForEdit();
     const hayPendientes = detalles.some(
-      (detalle) => detalle.saldoPendienteCentavos > 0,
+      (detalle) => detalle.saldoPendienteCentavos > 0 || detalle.cuotaVariableSinDefinir,
     );
     const hayPagados = detalles.some(
       (detalle) => detalle.montoPagadoTotalCentavos > 0,
@@ -4750,6 +4988,7 @@ export class ListadoTransaccionesPage implements OnInit {
     fecha_programada: string | null;
     montoPagadoTotalCentavos: number;
     saldoPendienteCentavos: number;
+    cuotaVariableSinDefinir: boolean;
   }> {
     const detallesPorParticipante = new Map<number, ParticipanteDetalleListado[]>();
 
@@ -4772,6 +5011,8 @@ export class ListadoTransaccionesPage implements OnInit {
         detallesParticipante.push(detalle);
         detallesPorParticipante.set(detalle.id_participante, detallesParticipante);
       });
+
+    const esPagoVariable = this.isVariablePaymentTransactionInEditor;
 
     return this.participantesDetalleArray.controls.flatMap((group) => {
       const cuotasActuales = this.getCuotasPayload(group);
@@ -4797,6 +5038,14 @@ export class ListadoTransaccionesPage implements OnInit {
           this.toCents(Number(detalleOriginal?.interes_pendiente ?? 0)),
         );
 
+        // Igual que el API (isCuotaVariableSinDefinir): en pagos variables una cuota en
+        // 0.00 sin pagos y no marcada como pagada sigue abierta (monto por definir).
+        const cuotaVariableSinDefinir =
+          esPagoVariable &&
+          montoCuotaCentavos === 0 &&
+          montoPagadoCentavos + interesPagadoCentavos === 0 &&
+          (detalleOriginal?.nombre_estado ?? '').trim().toUpperCase() !== 'PAGADO';
+
         return {
           fecha_programada:
             cuota.fecha_programada ?? detalleOriginal?.fecha_programada ?? null,
@@ -4805,6 +5054,7 @@ export class ListadoTransaccionesPage implements OnInit {
           saldoPendienteCentavos:
             Math.max(0, montoCuotaCentavos - montoPagadoCentavos) +
             interesPendienteCentavos,
+          cuotaVariableSinDefinir,
         };
       });
     });
@@ -5883,19 +6133,102 @@ export class ListadoTransaccionesPage implements OnInit {
       }
       groupMap.get(cuota.id_participante)!.cuotas.push(cuota);
     }
-    return Array.from(groupMap.values());
+    return Array.from(groupMap.values()).map((group) => ({
+      ...group,
+      cuotas: [...group.cuotas].sort((left, right) => left.numero_cuota - right.numero_cuota),
+    }));
   }
 
-  toggleDetailParticipante(id: number): void {
-    if (this.detailExpandedParticipanteIds.has(id)) {
-      this.detailExpandedParticipanteIds.delete(id);
-    } else {
-      this.detailExpandedParticipanteIds.add(id);
+  /**
+   * Secciones (acordeon) del detalle: primero el titular y luego cada participante,
+   * cada una con todas sus cuotas ordenadas por numero de cuota.
+   */
+  getDetailModalParticipantSections(): DetailParticipantSection[] {
+    const esPropietario = this.detailModalTransaccion?.es_propietario ?? false;
+    const secciones = new Map<number, DetailParticipantSection>();
+
+    for (const detalle of this.getDetailModalCuotas()) {
+      let seccion = secciones.get(detalle.id_participante);
+
+      if (!seccion) {
+        const nombre =
+          detalle.nombre_participante?.trim() ||
+          (detalle.es_titular ? (esPropietario ? this.currentUserDisplayName : 'Titular') : '-');
+        seccion = {
+          id_participante: detalle.id_participante,
+          nombre,
+          esTitular: detalle.es_titular,
+          esUsuarioLogueado: this.isDetalleDelUsuarioLogueado(detalle, esPropietario),
+          cuotas: [],
+        };
+        secciones.set(detalle.id_participante, seccion);
+      }
+
+      seccion.cuotas.push(detalle);
     }
+
+    return Array.from(secciones.values())
+      .map((seccion) => ({
+        ...seccion,
+        cuotas: [...seccion.cuotas].sort((left, right) => left.numero_cuota - right.numero_cuota),
+      }))
+      .sort((left, right) => Number(right.esTitular) - Number(left.esTitular));
   }
 
-  isDetailParticipanteExpanded(id: number): boolean {
-    return this.detailExpandedParticipanteIds.has(id);
+  /** Por defecto solo el acordeon del titular esta abierto. */
+  isDetailSectionOpen(seccion: DetailParticipantSection): boolean {
+    return this.detailSeccionesAbiertas.get(seccion.id_participante) ?? seccion.esTitular;
+  }
+
+  toggleDetailSection(seccion: DetailParticipantSection): void {
+    this.detailSeccionesAbiertas.set(seccion.id_participante, !this.isDetailSectionOpen(seccion));
+  }
+
+  getDetailSectionTotalPages(seccion: DetailParticipantSection): number {
+    return Math.max(1, Math.ceil(seccion.cuotas.length / this.detailModalCuotasPageSize));
+  }
+
+  getDetailSectionPage(seccion: DetailParticipantSection): number {
+    const pagina = this.detailSeccionesPagina.get(seccion.id_participante) ?? 1;
+    return Math.min(Math.max(1, pagina), this.getDetailSectionTotalPages(seccion));
+  }
+
+  getDetailSectionPageItems(seccion: DetailParticipantSection): ParticipanteDetalleListado[] {
+    const inicio = (this.getDetailSectionPage(seccion) - 1) * this.detailModalCuotasPageSize;
+    return seccion.cuotas.slice(inicio, inicio + this.detailModalCuotasPageSize);
+  }
+
+  getDetailSectionPageStart(seccion: DetailParticipantSection): number {
+    return seccion.cuotas.length === 0
+      ? 0
+      : (this.getDetailSectionPage(seccion) - 1) * this.detailModalCuotasPageSize + 1;
+  }
+
+  getDetailSectionPageEnd(seccion: DetailParticipantSection): number {
+    return Math.min(
+      this.getDetailSectionPage(seccion) * this.detailModalCuotasPageSize,
+      seccion.cuotas.length,
+    );
+  }
+
+  changeDetailSectionPage(seccion: DetailParticipantSection, delta: number): void {
+    this.detailSeccionesPagina.set(
+      seccion.id_participante,
+      Math.min(
+        this.getDetailSectionTotalPages(seccion),
+        Math.max(1, this.getDetailSectionPage(seccion) + delta),
+      ),
+    );
+  }
+
+  getDetailSectionPagadas(seccion: DetailParticipantSection): number {
+    return seccion.cuotas.filter(
+      (detalle) => (detalle.nombre_estado ?? '').trim().toUpperCase() === 'PAGADO',
+    ).length;
+  }
+
+  trackDetailSection(_index: number, seccion: DetailParticipantSection): number {
+    return seccion.id_participante;
   }
 
   getDetailModalRelationText(
@@ -5933,44 +6266,6 @@ export class ListadoTransaccionesPage implements OnInit {
     > | null | undefined,
   ): string {
     return this.getDetailModalRelationText(transaccion);
-  }
-
-  getDetailModalCuotasTotalPages(): number {
-    return Math.max(
-      1,
-      Math.ceil(this.getDetailModalCurrentUserCuotas().length / this.cuotasPageSize),
-    );
-  }
-
-  getDetailModalCuotasPageItems(): ParticipanteDetalleListado[] {
-    const cuotas = this.getDetailModalCurrentUserCuotas();
-    const startIndex = (this.detailModalCuotasPage - 1) * this.cuotasPageSize;
-
-    return cuotas.slice(startIndex, startIndex + this.cuotasPageSize);
-  }
-
-  getDetailModalCuotasPageStart(): number {
-    const totalCuotas = this.getDetailModalCurrentUserCuotas().length;
-
-    if (totalCuotas === 0) {
-      return 0;
-    }
-
-    return (this.detailModalCuotasPage - 1) * this.cuotasPageSize + 1;
-  }
-
-  getDetailModalCuotasPageEnd(): number {
-    return Math.min(
-      this.detailModalCuotasPage * this.cuotasPageSize,
-      this.getDetailModalCurrentUserCuotas().length,
-    );
-  }
-
-  changeDetailModalCuotasPage(delta: number): void {
-    this.detailModalCuotasPage = Math.min(
-      this.getDetailModalCuotasTotalPages(),
-      Math.max(1, this.detailModalCuotasPage + delta),
-    );
   }
 
   private getTransaccionAnularLabel(
@@ -6772,10 +7067,12 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   private shouldEnableParticipantesEditor(
-    transaccion: Pick<TransaccionListado, 'pagocompartido'>,
+    transaccion: Pick<TransaccionListado, 'pagocompartido' | 'id_tipo_cuota'>,
     detalles: ParticipanteDetalleListado[],
   ): boolean {
-    if (transaccion.pagocompartido) {
+    // Los pagos variables siempre abren el editor de cuotas (aunque tengan una sola
+    // cuota o ya esten pagadas) para poder ampliar el plazo con cuotas en 0.00.
+    if (transaccion.pagocompartido || Number(transaccion.id_tipo_cuota ?? 0) === TIPO_CUOTA_VARIABLE_ID) {
       return true;
     }
 

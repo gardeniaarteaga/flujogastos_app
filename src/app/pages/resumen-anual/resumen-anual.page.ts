@@ -1,0 +1,500 @@
+import { DecimalPipe, NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectorRef, Component, HostListener, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { firstValueFrom, timeout } from 'rxjs';
+
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
+import { apiUrl } from '../../shared/config/api.config';
+import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+
+/**
+ * Fila del resumen anual: mismo formato que el consolidado del cierre anual.
+ * Una fila por anio + participante + tipo de transaccion + forma de pago.
+ */
+interface ResumenAnualItem {
+  anio: number;
+  id_usuario: number;
+  nombre_usuario: string | null;
+  id_participante: number;
+  nombre_participante: string | null;
+  es_titular: boolean;
+  id_tipo_transaccion: number;
+  nombre_tipo_transaccion: string | null;
+  id_metodo_pago: number;
+  nombre_metodo_pago: string | null;
+  cantidad_transacciones: number;
+  cantidad_cuotas: number;
+  monto_gastado: number | string;
+  monto_pagado: number | string;
+  intereses_generados: number | string;
+  intereses_pagados: number | string;
+  total_pagado: number | string;
+  /**
+   * Ids de forma de pago que se juntaron en esta fila: cada usuario tiene sus
+   * propias formas de pago (p. ej. varios "Efectivo"), se agrupan por nombre.
+   */
+  ids_metodo_pago?: number[];
+}
+
+/** Respuesta de GET cierre-anual/reporte (solo datos del usuario de la sesion). */
+interface ReporteAnualResponse {
+  anio: number;
+  transacciones: number;
+  cuotas: number;
+  resumen: ResumenAnualItem[];
+  transacciones_por_forma_pago: { id_metodo_pago: number; transacciones: number }[];
+  consolidado: ResumenAnualItem[];
+}
+
+interface ResumenAnualDetalleItem {
+  id_transaccion: number;
+  id_detalle: number;
+  fecha: string;
+  descripcion: string | null;
+  comentario: string | null;
+  nombre_categoria: string | null;
+  numero_cuota: number;
+  total_cuotas: number;
+  fecha_pago: string | null;
+  monto: number | string;
+  monto_pagado: number | string;
+  intereses_generados: number | string;
+  intereses_pagados: number | string;
+  total_pagado: number | string;
+  /** Se completa en el navegador: tipo de la fila de la que viene la cuota. */
+  id_tipo_transaccion?: number;
+  nombre_tipo_transaccion?: string | null;
+  es_credito?: boolean;
+}
+
+interface DetalleModal {
+  fila: ResumenAnualItem;
+  nombre_forma_pago: string;
+  loading: boolean;
+  error: string | null;
+  items: ResumenAnualDetalleItem[];
+}
+
+interface ResumenTotales {
+  transacciones: number;
+  cuotas: number;
+  gastado: number;
+  pagado: number;
+  intereses: number;
+  totalPagado: number;
+}
+
+/** Tablas de la pagina que usan acordeon. */
+export type TablaResumen = 'resumen' | 'consolidado';
+
+interface SeccionFormaPago {
+  key: string;
+  nombre: string;
+  items: ResumenAnualItem[];
+  totales: ResumenTotales;
+  transacciones: number | null;
+}
+
+/** Solo se puede consultar el anio actual y 1 anio hacia atras. */
+const ANIOS_HACIA_ATRAS = 1;
+
+@Component({
+  selector: 'app-resumen-anual-page',
+  imports: [
+    FormsModule,
+    NgIf,
+    NgFor,
+    NgTemplateOutlet,
+    DecimalPipe,
+    SessionStripComponent,
+    AppSidebarComponent,
+  ],
+  templateUrl: './resumen-anual.page.html',
+  styleUrls: ['../cierre-anual/cierre-anual.page.css', './resumen-anual.page.css'],
+})
+export class ResumenAnualPage {
+  private readonly http = inject(HttpClient);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly apiUrl = apiUrl('cierre-anual');
+
+  readonly aniosDisponibles: number[] = Array.from(
+    { length: ANIOS_HACIA_ATRAS + 1 },
+    (_value, index) => new Date().getFullYear() - index,
+  );
+
+  sidebarCollapsed = false;
+  anioSeleccionado = new Date().getFullYear();
+
+  loading = false;
+  error: string | null = null;
+
+  reporte: ReporteAnualResponse | null = null;
+  resumenSecciones: SeccionFormaPago[] = [];
+  resumenTotales: ResumenTotales = this.totalesVacios();
+
+  consolidadoSecciones: SeccionFormaPago[] = [];
+  consolidadoTotales: ResumenTotales = this.totalesVacios();
+
+  detalleModal: DetalleModal | null = null;
+
+  /** Secciones (forma de pago) abiertas en cada tabla. Al cargar se abren todas. */
+  private seccionesAbiertas: Record<TablaResumen, Set<string>> = {
+    resumen: new Set<string>(),
+    consolidado: new Set<string>(),
+  };
+
+  /** Evita que una respuesta lenta de otro anio pise la del anio actual. */
+  private requestId = 0;
+
+  constructor() {
+    void this.loadReporte();
+  }
+
+  get hayResumen(): boolean {
+    return (this.reporte?.resumen.length ?? 0) > 0;
+  }
+
+  get hayConsolidado(): boolean {
+    return (this.reporte?.consolidado.length ?? 0) > 0;
+  }
+
+  get detalleTotales(): { monto: number; pagado: number; intereses: number; total: number } {
+    return (this.detalleModal?.items ?? []).reduce(
+      (acc, cuota) => ({
+        monto: acc.monto + this.toNumber(cuota.monto),
+        pagado: acc.pagado + this.toNumber(cuota.monto_pagado),
+        intereses: acc.intereses + this.toNumber(cuota.intereses_pagados),
+        total: acc.total + this.toNumber(cuota.total_pagado),
+      }),
+      { monto: 0, pagado: 0, intereses: 0, total: 0 },
+    );
+  }
+
+  /** Totales del modal separados por tipo: Debito (gastos) y Credito (ingresos). */
+  get detalleTotalesPorTipo(): {
+    debito: number;
+    credito: number;
+    cuotasDebito: number;
+    cuotasCredito: number;
+  } {
+    return (this.detalleModal?.items ?? []).reduce(
+      (acc, cuota) =>
+        cuota.es_credito
+          ? {
+              ...acc,
+              credito: acc.credito + this.toNumber(cuota.total_pagado),
+              cuotasCredito: acc.cuotasCredito + 1,
+            }
+          : {
+              ...acc,
+              debito: acc.debito + this.toNumber(cuota.total_pagado),
+              cuotasDebito: acc.cuotasDebito + 1,
+            },
+      { debito: 0, credito: 0, cuotasDebito: 0, cuotasCredito: 0 },
+    );
+  }
+
+  /** La fila abierta en el modal es de Credito (ingreso). */
+  get detalleEsCredito(): boolean {
+    return this.detalleModal ? this.esCredito(this.detalleModal.fila) : false;
+  }
+
+  isSeccionAbierta(tabla: TablaResumen, key: string): boolean {
+    return this.seccionesAbiertas[tabla].has(key);
+  }
+
+  toggleSeccion(tabla: TablaResumen, key: string): void {
+    const abiertas = this.seccionesAbiertas[tabla];
+
+    if (abiertas.has(key)) {
+      abiertas.delete(key);
+    } else {
+      abiertas.add(key);
+    }
+  }
+
+  expandirTodo(tabla: TablaResumen): void {
+    const secciones = tabla === 'resumen' ? this.resumenSecciones : this.consolidadoSecciones;
+    this.seccionesAbiertas[tabla] = new Set(secciones.map((seccion) => seccion.key));
+  }
+
+  colapsarTodo(tabla: TablaResumen): void {
+    this.seccionesAbiertas[tabla] = new Set<string>();
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.cerrarDetalle();
+  }
+
+  onAnioChange(): void {
+    void this.loadReporte();
+  }
+
+  async loadReporte(): Promise<void> {
+    const requestId = ++this.requestId;
+    this.loading = true;
+    this.error = null;
+    this.detalleModal = null;
+
+    try {
+      const reporte = await firstValueFrom(
+        this.http
+          .get<ReporteAnualResponse>(`${this.apiUrl}/reporte`, {
+            params: { anio: this.anioSeleccionado },
+          })
+          .pipe(timeout(30000)),
+      );
+
+      if (requestId !== this.requestId) {
+        return;
+      }
+
+      this.reporte = {
+        ...reporte,
+        resumen: Array.isArray(reporte?.resumen) ? reporte.resumen : [],
+        consolidado: Array.isArray(reporte?.consolidado) ? reporte.consolidado : [],
+        transacciones_por_forma_pago: Array.isArray(reporte?.transacciones_por_forma_pago)
+          ? reporte.transacciones_por_forma_pago
+          : [],
+      };
+
+      const transaccionesPorMetodo = new Map(
+        this.reporte.transacciones_por_forma_pago.map((item) => [
+          String(item.id_metodo_pago),
+          item.transacciones,
+        ]),
+      );
+      this.resumenSecciones = this.seccionarPorFormaPago(this.reporte.resumen, transaccionesPorMetodo);
+      this.resumenTotales = this.calcularTotales(this.reporte.resumen);
+      this.consolidadoSecciones = this.seccionarPorFormaPago(this.reporte.consolidado);
+      this.consolidadoTotales = this.calcularTotales(this.reporte.consolidado);
+      // Por defecto todas las formas de pago se muestran expandidas.
+      this.expandirTodo('resumen');
+      this.expandirTodo('consolidado');
+    } catch (error) {
+      if (requestId !== this.requestId) {
+        return;
+      }
+
+      this.limpiar();
+      this.error = this.getErrorMessage(error, 'No se pudo generar el resumen anual.');
+      console.error(error);
+    } finally {
+      if (requestId === this.requestId) {
+        this.loading = false;
+        this.cdr.detectChanges();
+      }
+    }
+  }
+
+  /**
+   * Abre el modal con las cuotas de la fila (participante + tipo) en esa forma
+   * de pago. Solo trae el tipo de la fila: Debito o Credito.
+   */
+  async verDetalle(fila: ResumenAnualItem, seccion: SeccionFormaPago): Promise<void> {
+    const modal: DetalleModal = {
+      fila,
+      nombre_forma_pago: seccion.nombre,
+      loading: true,
+      error: null,
+      items: [],
+    };
+    this.detalleModal = modal;
+
+    const filasDelParticipante = [fila];
+
+    try {
+      const consultas = filasDelParticipante.flatMap((item) =>
+        (item.ids_metodo_pago?.length ? item.ids_metodo_pago : [item.id_metodo_pago]).map(
+          async (idMetodo) => {
+            const items = await firstValueFrom(
+              this.http
+                .get<ResumenAnualDetalleItem[]>(`${this.apiUrl}/reporte/detalle`, {
+                  params: {
+                    anio: item.anio,
+                    id_usuario_fila: item.id_usuario,
+                    id_participante: item.id_participante,
+                    id_tipo_transaccion: item.id_tipo_transaccion,
+                    id_metodo_pago: idMetodo,
+                  },
+                })
+                .pipe(timeout(20000)),
+            );
+
+            return (Array.isArray(items) ? items : []).map((cuota) => ({
+              ...cuota,
+              id_tipo_transaccion: item.id_tipo_transaccion,
+              nombre_tipo_transaccion: item.nombre_tipo_transaccion,
+              es_credito: this.esCredito(item),
+            }));
+          },
+        ),
+      );
+
+      modal.items = (await Promise.all(consultas))
+        .flat()
+        .sort(
+          (left, right) =>
+            left.fecha.localeCompare(right.fecha) ||
+            left.id_transaccion - right.id_transaccion ||
+            left.numero_cuota - right.numero_cuota ||
+            left.id_detalle - right.id_detalle,
+        );
+    } catch (error) {
+      modal.error = this.getErrorMessage(error, 'No se pudo cargar el detalle.');
+      console.error(error);
+    } finally {
+      modal.loading = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  /** tipo_transaccion: 1 = Debito (gasto), 2 = Credito (ingreso). */
+  private esCredito(item: ResumenAnualItem): boolean {
+    const nombre = this.normalizarNombre(item.nombre_tipo_transaccion ?? '');
+
+    if (nombre.includes('CREDITO')) {
+      return true;
+    }
+
+    if (nombre.includes('DEBITO')) {
+      return false;
+    }
+
+    return item.id_tipo_transaccion === 2;
+  }
+
+  cerrarDetalle(): void {
+    this.detalleModal = null;
+  }
+
+  toNumber(value: number | string | null | undefined): number {
+    const parsed = Number(value ?? 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  trackSeccion = (_index: number, seccion: SeccionFormaPago): string => seccion.key;
+
+  trackFila = (_index: number, item: ResumenAnualItem): string =>
+    `${item.id_usuario}|${item.id_participante}|${item.id_tipo_transaccion}`;
+
+  private limpiar(): void {
+    this.reporte = null;
+    this.resumenSecciones = [];
+    this.resumenTotales = this.totalesVacios();
+    this.consolidadoSecciones = [];
+    this.consolidadoTotales = this.totalesVacios();
+  }
+
+  /**
+   * Agrupa las filas por NOMBRE de forma de pago (cada usuario tiene sus propios
+   * registros, p. ej. varios "Efectivo"): una sola seccion por nombre, y dentro
+   * de ella se juntan las filas del mismo usuario + participante + tipo.
+   */
+  private seccionarPorFormaPago(
+    items: ResumenAnualItem[],
+    transaccionesPorMetodo?: Map<string, number>,
+  ): SeccionFormaPago[] {
+    const secciones = new Map<string, { nombre: string; filas: Map<string, ResumenAnualItem>; ids: Set<number> }>();
+
+    for (const item of items) {
+      const nombre = (item.nombre_metodo_pago ?? '').trim() || 'Sin forma de pago';
+      const key = this.normalizarNombre(nombre);
+      const seccion = secciones.get(key) ?? { nombre, filas: new Map(), ids: new Set<number>() };
+      secciones.set(key, seccion);
+      seccion.ids.add(item.id_metodo_pago);
+
+      const filaKey = `${item.id_usuario}|${item.id_participante}|${item.id_tipo_transaccion}`;
+      const actual = seccion.filas.get(filaKey);
+
+      if (!actual) {
+        seccion.filas.set(filaKey, { ...item, ids_metodo_pago: [item.id_metodo_pago] });
+        continue;
+      }
+
+      seccion.filas.set(filaKey, {
+        ...actual,
+        es_titular: actual.es_titular || item.es_titular,
+        ids_metodo_pago: [...(actual.ids_metodo_pago ?? []), item.id_metodo_pago],
+        cantidad_transacciones: actual.cantidad_transacciones + item.cantidad_transacciones,
+        cantidad_cuotas: actual.cantidad_cuotas + item.cantidad_cuotas,
+        monto_gastado: this.toNumber(actual.monto_gastado) + this.toNumber(item.monto_gastado),
+        monto_pagado: this.toNumber(actual.monto_pagado) + this.toNumber(item.monto_pagado),
+        intereses_generados:
+          this.toNumber(actual.intereses_generados) + this.toNumber(item.intereses_generados),
+        intereses_pagados:
+          this.toNumber(actual.intereses_pagados) + this.toNumber(item.intereses_pagados),
+        total_pagado: this.toNumber(actual.total_pagado) + this.toNumber(item.total_pagado),
+      });
+    }
+
+    return [...secciones.entries()]
+      .map(([key, seccion]) => {
+        const filas = [...seccion.filas.values()];
+        const transacciones = transaccionesPorMetodo
+          ? [...seccion.ids].reduce(
+              (total, id) => total + (transaccionesPorMetodo.get(String(id)) ?? 0),
+              0,
+            )
+          : null;
+
+        return {
+          key,
+          nombre: seccion.nombre,
+          items: filas,
+          totales: this.calcularTotales(filas),
+          transacciones,
+        };
+      })
+      .sort((left, right) => left.nombre.localeCompare(right.nombre));
+  }
+
+  private normalizarNombre(nombre: string): string {
+    return nombre
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toUpperCase();
+  }
+
+  private calcularTotales(items: ResumenAnualItem[]): ResumenTotales {
+    return items.reduce<ResumenTotales>(
+      (totales, item) => ({
+        transacciones: totales.transacciones + this.toNumber(item.cantidad_transacciones),
+        cuotas: totales.cuotas + this.toNumber(item.cantidad_cuotas),
+        gastado: totales.gastado + this.toNumber(item.monto_gastado),
+        pagado: totales.pagado + this.toNumber(item.monto_pagado),
+        intereses: totales.intereses + this.toNumber(item.intereses_pagados),
+        totalPagado: totales.totalPagado + this.toNumber(item.total_pagado),
+      }),
+      this.totalesVacios(),
+    );
+  }
+
+  private totalesVacios(): ResumenTotales {
+    return { transacciones: 0, cuotas: 0, gastado: 0, pagado: 0, intereses: 0, totalPagado: 0 };
+  }
+
+  private getErrorMessage(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 404) {
+        return 'El servidor aun no tiene habilitado el resumen anual.';
+      }
+
+      const backendMessage = error.error?.message;
+
+      if (Array.isArray(backendMessage) && backendMessage.length > 0) {
+        return backendMessage.join(' ');
+      }
+
+      if (typeof backendMessage === 'string' && backendMessage.trim()) {
+        return backendMessage;
+      }
+    }
+
+    return fallback;
+  }
+}

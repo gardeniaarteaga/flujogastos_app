@@ -44,6 +44,8 @@ const loadParticipantesPage = () =>
   import('./pages/participantes/participantes.page').then(
     (module) => module.ParticipantesPage,
   );
+const loadCierreAnualPage = () =>
+  import('./pages/cierre-anual/cierre-anual.page').then((module) => module.CierreAnualPage);
 const loadUsuariosPage = () =>
   import('./pages/usuarios/usuarios.page').then((module) => module.UsuariosPage);
 const loadPerfilPage = () =>
@@ -114,6 +116,11 @@ export const routes: Routes = [
     loadComponent: loadGastosPorCategoriaPage,
   },
   {
+    path: 'reportes/resumen-anual',
+    loadComponent: () =>
+      import('./pages/resumen-anual/resumen-anual.page').then((module) => module.ResumenAnualPage),
+  },
+  {
     path: 'reportes/plan-deudas',
     loadComponent: () =>
       import('./pages/plan-deudas/plan-deudas.page').then((module) => module.PlanDeudasPage),
@@ -125,6 +132,7 @@ export const routes: Routes = [
   { path: 'tipo-entidad', loadComponent: loadTipoEntidadPage },
   { path: 'tipo-producto', loadComponent: loadTipoProductoPage },
   { path: 'participantes', loadComponent: loadParticipantesPage },
+  { path: 'cierre-anual', loadComponent: loadCierreAnualPage, canActivate: [adminOnlyGuard] },
   { path: 'usuarios', loadComponent: loadUsuariosPage, canActivate: [adminOnlyGuard] },
   { path: 'perfil', loadComponent: loadPerfilPage },
   { path: '**', redirectTo: '' },
