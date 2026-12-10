@@ -3296,7 +3296,7 @@ export class ListadoTransaccionesPage implements OnInit {
       this.filtrosForm.patchValue(
         {
           prioritarios: false,
-          vencidos: false,
+          vencidos: true,
           mesActual: false,
           hastaHoy: false,
           fechaDesde: '',
