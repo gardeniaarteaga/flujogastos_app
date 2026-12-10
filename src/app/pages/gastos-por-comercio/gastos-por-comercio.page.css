@@ -1,0 +1,124 @@
+/* Estilos base compartidos con gastos-por-categoria.page.css; aqui solo lo propio. */
+
+.merchant-filters-grid {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.field input {
+  width: 100%;
+  min-height: 2.35rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #d8e2ee;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  color: #172033;
+  font-size: 0.92rem;
+  box-sizing: border-box;
+}
+
+.field input:focus {
+  outline: 2px solid #93c5fd;
+  outline-offset: 1px;
+}
+
+.report-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.merchant-scope-note {
+  margin: 0;
+  color: #334155;
+}
+
+.link-button {
+  margin-left: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #2563eb;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.paid-progress {
+  height: 0.85rem;
+  margin: 0.4rem 0 1rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.paid-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #18794e;
+  transition: width 0.3s ease;
+}
+
+.merchant-table-wrap {
+  overflow-x: auto;
+}
+
+.merchant-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.merchant-table-wrap th,
+.merchant-table-wrap td {
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.merchant-table-wrap thead th {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.merchant-table-wrap tfoot th {
+  border-top: 2px solid #cbd5e1;
+  border-bottom: 0;
+  color: #172033;
+}
+
+.merchant-table-wrap .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.merchant-row {
+  cursor: pointer;
+}
+
+.merchant-row:hover td {
+  background: #f8fafc;
+}
+
+.merchant-row.active td {
+  background: #eef4ff;
+  font-weight: 700;
+}
+
+.cuotas-note {
+  display: block;
+  color: #64748b;
+}
+
+@media (max-width: 760px) {
+  .merchant-filters-grid {
+    grid-template-columns: 1fr;
+  }
+}

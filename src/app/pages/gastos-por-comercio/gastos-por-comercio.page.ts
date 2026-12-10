@@ -1,0 +1,595 @@
+import { NgClass, NgFor, NgIf } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { debounceTime, firstValueFrom, timeout } from 'rxjs';
+
+import { apiUrl } from '../../shared/config/api.config';
+import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
+import {
+  CatalogoFormaPago,
+  CatalogoParticipante,
+  CatalogosTransaccionService,
+} from '../../shared/services/catalogos-transaccion.service';
+import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
+import { AnalisisFinancieroResolvedData } from '../analisis-financiero/analisis-financiero.resolver';
+
+type ExpenseSourceType = 'own' | 'assigned';
+
+interface ParticipanteDetalleListado {
+  id: number;
+  id_participante: number;
+  id_usuario_relacionado: number | null;
+  nombre_participante: string | null;
+  monto: number;
+  monto_pagado: number;
+  interes_pagado: number;
+  interes_pendiente: number;
+  saldo_pendiente: number;
+  fecha_pago: string | null;
+  fecha_programada: string | null;
+  numero_cuota: number;
+  total_cuotas: number;
+  id_metodo_pago: number;
+  nombre_forma_pago: string | null;
+  id_estado: number;
+  nombre_estado: string | null;
+  fecha_creacion: string;
+  es_titular: boolean;
+}
+
+interface TransaccionListado {
+  id_transaccion: number;
+  es_propietario: boolean;
+  fecha: string;
+  monto: number;
+  id_tipo_transaccion: number;
+  id_metodo_pago: number;
+  nombre_forma_pago: string | null;
+  id_categoria: number;
+  nombre_categoria: string | null;
+  nombre_subcategoria: string | null;
+  nombre_estado: string | null;
+  nombre_estado_registro: string | null;
+  descripcion: string | null;
+  enviado_por?: string | null;
+  remitente?: string | null;
+  nombre_remitente?: string | null;
+  participantes_detalle: ParticipanteDetalleListado[];
+}
+
+/** Un gasto (transaccion) con el monto que le corresponde al usuario logueado. */
+interface MerchantExpenseRecord {
+  transactionId: number;
+  date: Date;
+  description: string;
+  descriptionKey: string;
+  /** Monto del gasto (sin intereses). */
+  amount: number;
+  paidAmount: number;
+  interestPaid: number;
+  interestPending: number;
+  pendingAmount: number;
+  cuotas: number;
+  categoryName: string;
+  paymentMethodName: string;
+  statusName: string;
+  originLabel: string;
+  sourceType: ExpenseSourceType;
+}
+
+interface MerchantGroup {
+  key: string;
+  name: string;
+  amount: number;
+  paidAmount: number;
+  interestPaid: number;
+  count: number;
+  share: number;
+}
+
+interface MerchantReport {
+  hasData: boolean;
+  totalAmount: number;
+  paidAmount: number;
+  interestPaid: number;
+  interestPending: number;
+  pendingAmount: number;
+  /** Pagado / (gastado + intereses pagados + intereses pendientes). */
+  paidRatio: number;
+  ownAmount: number;
+  assignedAmount: number;
+  totalTransactions: number;
+  averageTicket: number;
+  merchants: MerchantGroup[];
+  transactions: MerchantExpenseRecord[];
+}
+
+@Component({
+  selector: 'app-gastos-por-comercio-page',
+  imports: [ReactiveFormsModule, NgIf, NgFor, NgClass, SessionStripComponent, AppSidebarComponent],
+  templateUrl: './gastos-por-comercio.page.html',
+  styleUrls: [
+    '../gastos-por-categoria/gastos-por-categoria.page.css',
+    './gastos-por-comercio.page.css',
+  ],
+})
+export class GastosPorComercioPage implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly catalogosService = inject(CatalogosTransaccionService);
+  private readonly apiUrl = apiUrl('transacciones');
+  private readonly timeoutMs = 10000;
+  private readonly currencyFormatter = new Intl.NumberFormat('es-SV', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  private readonly percentFormatter = new Intl.NumberFormat('es-SV', {
+    style: 'percent',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  });
+
+  readonly userProfile = loadUserProfile();
+  readonly filtrosForm = this.fb.group({
+    comercio: [''],
+    fechaDesde: [this.toInputDate(new Date(new Date().getFullYear(), 0, 1))],
+    fechaHasta: [this.toInputDate(new Date())],
+  });
+
+  loading = false;
+  errorMessage = '';
+  sidebarCollapsed = false;
+  currentUserId = getCurrentUserId();
+  report: MerchantReport = this.createEmptyReport();
+  /** Comercio elegido en el ranking para ver solo sus transacciones. */
+  selectedMerchantKey = '';
+
+  private formasPago: CatalogoFormaPago[] = [];
+  private participantes: CatalogoParticipante[] = [];
+  private records: MerchantExpenseRecord[] = [];
+
+  get periodLabel(): string {
+    const { start, end } = this.getSelectedRange();
+    return `${this.formatDate(start)} al ${this.formatDate(end)}`;
+  }
+
+  get searchTerm(): string {
+    return (this.filtrosForm.controls.comercio.value ?? '').trim();
+  }
+
+  get selectedMerchantName(): string {
+    return this.report.merchants.find((item) => item.key === this.selectedMerchantKey)?.name ?? '';
+  }
+
+  get currentUserParticipante(): CatalogoParticipante | null {
+    const candidateNames = [this.userProfile.fullName, this.userProfile.username]
+      .filter((value): value is string => Boolean(value?.trim()))
+      .map((value) => this.normalizeText(value));
+
+    return (
+      this.participantes.find((p) => p.id_usuario_titular === this.currentUserId) ??
+      this.participantes.find(
+        (p) =>
+          p.id_usuario === this.currentUserId &&
+          candidateNames.includes(this.normalizeText(p.nombre_participante)),
+      ) ??
+      this.participantes.find((p) => p.id_usuario === this.currentUserId) ??
+      null
+    );
+  }
+
+  ngOnInit(): void {
+    this.filtrosForm.valueChanges
+      .pipe(debounceTime(200), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.selectedMerchantKey = '';
+        this.rebuildReport();
+      });
+
+    this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((data) => {
+      const resolvedData = (data['initialData'] as AnalisisFinancieroResolvedData | null) ?? null;
+
+      if (resolvedData) {
+        this.applyResolvedData(resolvedData);
+        return;
+      }
+
+      void this.loadPage();
+    });
+  }
+
+  async loadPage(): Promise<void> {
+    this.loading = true;
+    this.errorMessage = '';
+
+    try {
+      const resolvedUserId = await this.catalogosService.syncCurrentUserId();
+      this.currentUserId = resolvedUserId > 0 ? resolvedUserId : this.currentUserId;
+
+      const [catalogos, transacciones] = await Promise.all([
+        this.catalogosService.loadCatalogos(true),
+        firstValueFrom(
+          this.http
+            .get<TransaccionListado[]>(this.apiUrl, { params: { id_usuario: this.currentUserId } })
+            .pipe(timeout(this.timeoutMs)),
+        ),
+      ]);
+
+      this.applyResolvedData({ currentUserId: this.currentUserId, catalogos, transacciones });
+    } catch {
+      this.records = [];
+      this.report = this.createEmptyReport();
+      this.errorMessage = 'No se pudo construir el reporte de gastos por comercio.';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  resetFilters(): void {
+    this.filtrosForm.setValue({
+      comercio: '',
+      fechaDesde: this.toInputDate(new Date(new Date().getFullYear(), 0, 1)),
+      fechaHasta: this.toInputDate(new Date()),
+    });
+  }
+
+  selectMerchant(key: string): void {
+    this.selectedMerchantKey = this.selectedMerchantKey === key ? '' : key;
+    this.rebuildReport();
+  }
+
+  formatCurrency(value: number): string {
+    return this.currencyFormatter.format(Number.isFinite(value) ? value : 0);
+  }
+
+  formatPercent(value: number): string {
+    return this.percentFormatter.format(Number.isFinite(value) ? value : 0);
+  }
+
+  formatDate(value: Date | null | undefined): string {
+    if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+      return '-';
+    }
+
+    const day = String(value.getDate()).padStart(2, '0');
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    return `${day}/${month}/${value.getFullYear()}`;
+  }
+
+  getEstadoClass(statusName: string | null | undefined): string {
+    switch (this.normalizeText(statusName ?? '')) {
+      case 'pago parcial':
+        return 'status-pill-parcial';
+      case 'pendiente':
+        return 'status-pill-pendiente';
+      case 'pagado':
+      case 'pagada':
+        return 'status-pill-completado';
+      default:
+        return 'status-pill-default';
+    }
+  }
+
+  private applyResolvedData(data: AnalisisFinancieroResolvedData): void {
+    this.loading = false;
+    this.errorMessage = '';
+    this.currentUserId = data.currentUserId > 0 ? data.currentUserId : this.currentUserId;
+    this.formasPago = data.catalogos.formasPago;
+    this.participantes = data.catalogos.participantes;
+    this.records = this.buildRecords(
+      Array.isArray(data.transacciones) ? (data.transacciones as TransaccionListado[]) : [],
+    );
+    this.rebuildReport();
+  }
+
+  private rebuildReport(): void {
+    const { start, end } = this.getSelectedRange();
+    const term = this.normalizeText(this.searchTerm);
+
+    const matching = this.records.filter(
+      (record) =>
+        record.date.getTime() >= start.getTime() &&
+        record.date.getTime() <= end.getTime() &&
+        (!term || record.descriptionKey.includes(term)),
+    );
+
+    if (matching.length === 0) {
+      this.report = this.createEmptyReport();
+      return;
+    }
+
+    const merchants = this.buildMerchantGroups(matching);
+
+    if (this.selectedMerchantKey && !merchants.some((m) => m.key === this.selectedMerchantKey)) {
+      this.selectedMerchantKey = '';
+    }
+
+    const scoped = this.selectedMerchantKey
+      ? matching.filter((record) => record.descriptionKey === this.selectedMerchantKey)
+      : matching;
+
+    const sum = (items: MerchantExpenseRecord[], pick: (r: MerchantExpenseRecord) => number) =>
+      this.roundMoney(items.reduce((total, item) => total + pick(item), 0));
+
+    const totalAmount = sum(scoped, (r) => r.amount);
+    const paidAmount = sum(scoped, (r) => r.paidAmount);
+    const interestPaid = sum(scoped, (r) => r.interestPaid);
+    const interestPending = sum(scoped, (r) => r.interestPending);
+    const totalCost = totalAmount + interestPaid + interestPending;
+
+    this.report = {
+      hasData: true,
+      totalAmount,
+      paidAmount,
+      interestPaid,
+      interestPending,
+      pendingAmount: sum(scoped, (r) => r.pendingAmount),
+      paidRatio: totalCost > 0 ? Math.min(1, paidAmount / totalCost) : 0,
+      ownAmount: sum(scoped.filter((r) => r.sourceType === 'own'), (r) => r.amount),
+      assignedAmount: sum(scoped.filter((r) => r.sourceType === 'assigned'), (r) => r.amount),
+      totalTransactions: scoped.length,
+      averageTicket: scoped.length > 0 ? this.roundMoney(totalAmount / scoped.length) : 0,
+      merchants,
+      transactions: [...scoped].sort((a, b) => b.date.getTime() - a.date.getTime()),
+    };
+  }
+
+  private buildMerchantGroups(records: MerchantExpenseRecord[]): MerchantGroup[] {
+    const total = records.reduce((sum, record) => sum + record.amount, 0);
+    const groups = new Map<
+      string,
+      { name: string; amount: number; paidAmount: number; interestPaid: number; count: number }
+    >();
+
+    for (const record of records) {
+      const group = groups.get(record.descriptionKey) ?? {
+        name: record.description,
+        amount: 0,
+        paidAmount: 0,
+        interestPaid: 0,
+        count: 0,
+      };
+      group.amount += record.amount;
+      group.paidAmount += record.paidAmount;
+      group.interestPaid += record.interestPaid;
+      group.count += 1;
+      groups.set(record.descriptionKey, group);
+    }
+
+    return Array.from(groups.entries())
+      .map(([key, group]) => ({
+        key,
+        name: group.name,
+        amount: this.roundMoney(group.amount),
+        paidAmount: this.roundMoney(group.paidAmount),
+        interestPaid: this.roundMoney(group.interestPaid),
+        count: group.count,
+        share: total > 0 ? group.amount / total : 0,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  }
+
+  /**
+   * Un registro por transaccion de gasto (no ingresos, no anuladas). El monto es la
+   * suma de las cuotas que le tocan al usuario logueado, fechado con la fecha de la
+   * transaccion (fecha de compra), igual que el reporte de gastos por categoria.
+   */
+  private buildRecords(transacciones: TransaccionListado[]): MerchantExpenseRecord[] {
+    const formsById = new Map(this.formasPago.map((item) => [item.id_forma, item]));
+
+    return transacciones.flatMap<MerchantExpenseRecord>((transaction) => {
+      if (transaction.id_tipo_transaccion === 2 || this.isCancelledTransaction(transaction)) {
+        return [];
+      }
+
+      const date = this.parseDateOnly(transaction.fecha);
+      if (!date) {
+        return [];
+      }
+
+      const paymentMethod = formsById.get(transaction.id_metodo_pago);
+      const detalles = this.getDetallesDelUsuario(transaction).filter((detail) =>
+        this.isVisiblePaymentStatus(detail.nombre_estado?.trim() || transaction.nombre_estado || ''),
+      );
+
+      if (detalles.length === 0) {
+        return [];
+      }
+
+      let amount = 0;
+      let paidAmount = 0;
+      let interestPaid = 0;
+      let interestPending = 0;
+      let pendingAmount = 0;
+      for (const detail of detalles) {
+        const normalized = this.normalizeDetailAmounts(detail, paymentMethod);
+        amount += normalized.baseAmount;
+        paidAmount += normalized.amountPaid;
+        interestPaid += normalized.interestPaid;
+        interestPending += normalized.interestPending;
+        pendingAmount += normalized.pendingDebt;
+      }
+
+      const description = transaction.descripcion?.trim() || 'Sin descripcion';
+
+      return [
+        {
+          transactionId: transaction.id_transaccion,
+          date,
+          description,
+          descriptionKey: this.normalizeText(description).replace(/\s+/g, ' '),
+          amount: this.roundMoney(amount),
+          paidAmount: this.roundMoney(paidAmount),
+          interestPaid: this.roundMoney(interestPaid),
+          interestPending: this.roundMoney(interestPending),
+          pendingAmount: this.roundMoney(pendingAmount),
+          cuotas: detalles.length,
+          categoryName: [transaction.nombre_categoria, transaction.nombre_subcategoria]
+            .map((value) => value?.trim())
+            .filter(Boolean)
+            .join(' / ') || 'Sin categoria',
+          paymentMethodName:
+            transaction.nombre_forma_pago?.trim() ||
+            paymentMethod?.nombre_forma?.trim() ||
+            'Sin metodo de pago',
+          statusName:
+            transaction.nombre_estado?.trim() ||
+            transaction.nombre_estado_registro?.trim() ||
+            'Sin estado',
+          originLabel: transaction.es_propietario ? 'Propio' : this.resolveSenderLabel(transaction),
+          sourceType: transaction.es_propietario ? 'own' : 'assigned',
+        },
+      ];
+    });
+  }
+
+  private getDetallesDelUsuario(transaction: TransaccionListado): ParticipanteDetalleListado[] {
+    const detalles = Array.isArray(transaction.participantes_detalle)
+      ? transaction.participantes_detalle
+      : [];
+
+    if (transaction.es_propietario) {
+      return detalles.filter((detail) => detail.es_titular);
+    }
+
+    const participanteId = this.currentUserParticipante?.id_participante ?? null;
+    return detalles.filter(
+      (detail) =>
+        detail.id_usuario_relacionado === this.currentUserId ||
+        (participanteId !== null && detail.id_participante === participanteId),
+    );
+  }
+
+  private resolveSenderLabel(transaction: TransaccionListado): string {
+    const sender =
+      transaction.enviado_por?.trim() ||
+      transaction.remitente?.trim() ||
+      transaction.nombre_remitente?.trim() ||
+      '';
+    return sender ? `Recibido de ${sender.split(/\s+/)[0]}` : 'Recibido';
+  }
+
+  private normalizeDetailAmounts(
+    detail: ParticipanteDetalleListado,
+    paymentMethod?: CatalogoFormaPago | null,
+  ): {
+    baseAmount: number;
+    amountPaid: number;
+    interestPaid: number;
+    interestPending: number;
+    pendingDebt: number;
+  } {
+    // Misma regla que el reporte de gastos por categoria.
+    const baseAmount = Math.max(0, this.normalizeAmount(detail.monto));
+    const amountPaid = Math.max(0, this.normalizeAmount(detail.monto_pagado));
+    const interestPaid = Math.max(0, this.normalizeAmount(detail.interes_pagado));
+    const interestPending = Math.max(0, this.normalizeAmount(detail.interes_pendiente));
+    const pendingDebt = Math.max(0, this.normalizeAmount(detail.saldo_pendiente));
+    const appliesInterest =
+      paymentMethod?.calcula_interes === true && (detail.id_estado === 3 || detail.id_estado === 4);
+
+    if (!appliesInterest) {
+      return { baseAmount, amountPaid, interestPaid, interestPending, pendingDebt };
+    }
+
+    return {
+      baseAmount,
+      amountPaid: amountPaid + interestPaid,
+      interestPaid,
+      interestPending,
+      pendingDebt: Math.max(0, baseAmount + interestPending - amountPaid),
+    };
+  }
+
+  private getSelectedRange(): { start: Date; end: Date } {
+    const today = new Date();
+    const start =
+      this.parseDateOnly(this.filtrosForm.controls.fechaDesde.value) ??
+      new Date(today.getFullYear(), 0, 1);
+    const end =
+      this.parseDateOnly(this.filtrosForm.controls.fechaHasta.value) ??
+      new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+    return start <= end ? { start, end } : { start: end, end: start };
+  }
+
+  private createEmptyReport(): MerchantReport {
+    return {
+      hasData: false,
+      totalAmount: 0,
+      paidAmount: 0,
+      interestPaid: 0,
+      interestPending: 0,
+      pendingAmount: 0,
+      paidRatio: 0,
+      ownAmount: 0,
+      assignedAmount: 0,
+      totalTransactions: 0,
+      averageTicket: 0,
+      merchants: [],
+      transactions: [],
+    };
+  }
+
+  private isCancelledTransaction(transaction: TransaccionListado): boolean {
+    const status = this.normalizeText(
+      transaction.nombre_estado_registro ?? transaction.nombre_estado ?? '',
+    );
+    return status === 'anulado' || status === 'anulada';
+  }
+
+  private isVisiblePaymentStatus(statusName: string): boolean {
+    const normalized = this.normalizeText(statusName);
+    return ['pagado', 'pagada', 'pendiente', 'pago parcial'].includes(normalized);
+  }
+
+  private parseDateOnly(value: string | null | undefined): Date | null {
+    if (!value) {
+      return null;
+    }
+
+    const plainValue = value.includes('T') ? value.slice(0, 10) : value;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(plainValue);
+
+    if (!match) {
+      const fallback = new Date(value);
+      return Number.isNaN(fallback.getTime())
+        ? null
+        : new Date(fallback.getFullYear(), fallback.getMonth(), fallback.getDate());
+    }
+
+    const [, year, month, day] = match;
+    return new Date(Number(year), Number(month) - 1, Number(day));
+  }
+
+  private toInputDate(value: Date): string {
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${value.getFullYear()}-${month}-${day}`;
+  }
+
+  private normalizeAmount(value: number | null | undefined): number {
+    const parsed = Number(value ?? 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  private roundMoney(value: number): number {
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+  }
+
+  private normalizeText(value: string | null | undefined): string {
+    return (value ?? '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .trim()
+      .toLowerCase();
+  }
+}

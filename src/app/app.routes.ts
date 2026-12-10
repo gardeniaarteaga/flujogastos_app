@@ -116,6 +116,16 @@ export const routes: Routes = [
     loadComponent: loadGastosPorCategoriaPage,
   },
   {
+    path: 'reportes/gastos-por-comercio',
+    resolve: {
+      initialData: analisisFinancieroResolver,
+    },
+    loadComponent: () =>
+      import('./pages/gastos-por-comercio/gastos-por-comercio.page').then(
+        (module) => module.GastosPorComercioPage,
+      ),
+  },
+  {
     path: 'reportes/resumen-anual',
     loadComponent: () =>
       import('./pages/resumen-anual/resumen-anual.page').then((module) => module.ResumenAnualPage),

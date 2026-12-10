@@ -1,0 +1,263 @@
+<div class="dashboard-page category-report-page" [class.sidebar-collapsed]="sidebarCollapsed">
+  <aside class="sidebar" appSidebar [(collapsed)]="sidebarCollapsed">
+    <section class="sidebar-card">
+      <span class="sidebar-label">Ubicacion</span>
+      <strong>{{ userProfile.country || 'Sin pais definido' }}</strong>
+      <p>{{ userProfile.notificationsLabel }}</p>
+    </section>
+  </aside>
+
+  <main class="content">
+    <app-session-strip></app-session-strip>
+
+    <section class="hero-report panel">
+      <div class="hero-copy">
+        <h2>Gasto por comercio</h2>
+        <p>
+          Escribe un comercio o una descripcion para ver cuanto has gastado, cuanto has pagado y
+          cuanto llevas en intereses. Se cuenta la parte que te corresponde de cada transaccion, por
+          su fecha de compra y sin anuladas.
+        </p>
+
+        <div class="hero-actions">
+          <button
+            type="button"
+            class="secondary-button report-refresh-button"
+            (click)="loadPage()"
+            [disabled]="loading"
+          >
+            {{ loading ? 'Actualizando...' : 'Actualizar reporte' }}
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-score">
+        <span class="hero-score-label">Periodo activo</span>
+        <strong>{{ periodLabel }}</strong>
+      </div>
+    </section>
+
+    <section class="panel filter-panel">
+      <div class="panel-heading">
+        <div>
+          <span class="panel-kicker">Parametros</span>
+          <h3>Filtros</h3>
+        </div>
+        <button type="button" class="secondary-button compact-button" (click)="resetFilters()">
+          Limpiar
+        </button>
+      </div>
+
+      <form class="filters-grid merchant-filters-grid" [formGroup]="filtrosForm">
+        <label class="field merchant-search-field">
+          <span>Comercio / descripcion</span>
+          <input
+            type="search"
+            formControlName="comercio"
+            placeholder="Ej. Walmart, Super Selectos, Netflix..."
+            autocomplete="off"
+          />
+        </label>
+
+        <label class="field">
+          <span>Desde</span>
+          <input type="date" formControlName="fechaDesde" />
+        </label>
+
+        <label class="field">
+          <span>Hasta</span>
+          <input type="date" formControlName="fechaHasta" />
+        </label>
+      </form>
+    </section>
+
+    <section *ngIf="errorMessage" class="panel state-panel state-panel-error">
+      <strong>No se pudo generar el reporte.</strong>
+      <p>{{ errorMessage }}</p>
+    </section>
+
+    <section *ngIf="!loading && report.hasData; else loadingOrEmpty" class="report-body">
+      <p *ngIf="selectedMerchantKey" class="merchant-scope-note">
+        Mostrando solo <strong>{{ selectedMerchantName }}</strong>.
+        <button type="button" class="link-button" (click)="selectMerchant(selectedMerchantKey)">
+          Ver todos los resultados
+        </button>
+      </p>
+
+      <section class="kpi-grid">
+        <article class="kpi-card panel tone-warning">
+          <span class="kpi-label">Total gastado</span>
+          <strong>{{ formatCurrency(report.totalAmount) }}</strong>
+          <p>
+            {{ report.totalTransactions }} transacciones · promedio
+            {{ formatCurrency(report.averageTicket) }}
+          </p>
+        </article>
+        <article class="kpi-card panel tone-good">
+          <span class="kpi-label">Total pagado</span>
+          <strong>{{ formatCurrency(report.paidAmount) }}</strong>
+          <p>{{ formatPercent(report.paidRatio) }} de lo gastado mas intereses</p>
+        </article>
+        <article class="kpi-card panel tone-info">
+          <span class="kpi-label">Intereses pagados</span>
+          <strong>{{ formatCurrency(report.interestPaid) }}</strong>
+          <p>Intereses pendientes: {{ formatCurrency(report.interestPending) }}</p>
+        </article>
+        <article class="kpi-card panel tone-neutral">
+          <span class="kpi-label">Pendiente por pagar</span>
+          <strong>{{ formatCurrency(report.pendingAmount) }}</strong>
+          <p>
+            Propio: {{ formatCurrency(report.ownAmount) }} · Recibido:
+            {{ formatCurrency(report.assignedAmount) }}
+          </p>
+        </article>
+      </section>
+
+      <article class="panel">
+        <div class="panel-heading">
+          <div>
+            <span class="panel-kicker">Gastado vs. pagado</span>
+            <h3>Avance de pago</h3>
+          </div>
+          <span class="score-chip">{{ formatPercent(report.paidRatio) }} pagado</span>
+        </div>
+
+        <div class="paid-progress" role="img" [attr.aria-label]="formatPercent(report.paidRatio) + ' pagado'">
+          <div class="paid-progress-fill" [style.width.%]="report.paidRatio * 100"></div>
+        </div>
+
+        <div class="detail-summary-grid">
+          <article class="metric-chip">
+            <span>Gastado</span>
+            <strong>{{ formatCurrency(report.totalAmount) }}</strong>
+          </article>
+          <article class="metric-chip">
+            <span>+ Intereses (pagados y pendientes)</span>
+            <strong>{{ formatCurrency(report.interestPaid + report.interestPending) }}</strong>
+          </article>
+          <article class="metric-chip">
+            <span>Pagado</span>
+            <strong>{{ formatCurrency(report.paidAmount) }}</strong>
+          </article>
+        </div>
+      </article>
+
+      <article class="panel" *ngIf="report.merchants.length > 1 || !selectedMerchantKey">
+        <div class="panel-heading">
+          <div>
+            <span class="panel-kicker">Coincidencias</span>
+            <h3>{{ searchTerm ? 'Comercios que coinciden' : 'Comercios con mas gasto' }}</h3>
+          </div>
+          <span class="score-chip">{{ report.merchants.length }} comercios</span>
+        </div>
+
+        <div class="table-wrap merchant-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Comercio / descripcion</th>
+                <th class="num">Movimientos</th>
+                <th class="num">Gastado</th>
+                <th class="num">Pagado</th>
+                <th class="num">Intereses pagados</th>
+                <th class="num">% del total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                *ngFor="let merchant of report.merchants"
+                class="merchant-row"
+                [class.active]="merchant.key === selectedMerchantKey"
+                (click)="selectMerchant(merchant.key)"
+                title="Ver solo este comercio"
+              >
+                <td>{{ merchant.name }}</td>
+                <td class="num">{{ merchant.count }}</td>
+                <td class="num">{{ formatCurrency(merchant.amount) }}</td>
+                <td class="num">{{ formatCurrency(merchant.paidAmount) }}</td>
+                <td class="num">{{ formatCurrency(merchant.interestPaid) }}</td>
+                <td class="num">{{ formatPercent(merchant.share) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading">
+          <div>
+            <span class="panel-kicker">Detalle</span>
+            <h3>Transacciones</h3>
+          </div>
+          <span class="score-chip">{{ report.totalTransactions }} transacciones</span>
+        </div>
+
+        <div class="table-wrap merchant-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Fecha</th>
+                <th>Descripcion</th>
+                <th>Categoria</th>
+                <th>Metodo</th>
+                <th>Origen</th>
+                <th>Estado</th>
+                <th class="num">Gastado</th>
+                <th class="num">Pagado</th>
+                <th class="num">Intereses pagados</th>
+                <th class="num">Pendiente</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of report.transactions">
+                <td>{{ item.transactionId }}</td>
+                <td class="nowrap">{{ formatDate(item.date) }}</td>
+                <td>
+                  {{ item.description }}
+                  <small *ngIf="item.cuotas > 1" class="cuotas-note">{{ item.cuotas }} cuotas</small>
+                </td>
+                <td>{{ item.categoryName }}</td>
+                <td>{{ item.paymentMethodName }}</td>
+                <td>{{ item.originLabel }}</td>
+                <td>
+                  <span class="status-pill" [ngClass]="getEstadoClass(item.statusName)">
+                    {{ item.statusName }}
+                  </span>
+                </td>
+                <td class="num">{{ formatCurrency(item.amount) }}</td>
+                <td class="num">{{ formatCurrency(item.paidAmount) }}</td>
+                <td class="num">{{ formatCurrency(item.interestPaid) }}</td>
+                <td class="num">{{ formatCurrency(item.pendingAmount) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <th colspan="7">Total</th>
+                <th class="num">{{ formatCurrency(report.totalAmount) }}</th>
+                <th class="num">{{ formatCurrency(report.paidAmount) }}</th>
+                <th class="num">{{ formatCurrency(report.interestPaid) }}</th>
+                <th class="num">{{ formatCurrency(report.pendingAmount) }}</th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <ng-template #loadingOrEmpty>
+      <section class="panel state-panel">
+        <strong>{{ loading ? 'Construyendo reporte de gastos por comercio...' : 'Sin gastos para esta busqueda.' }}</strong>
+        <p>
+          {{
+            loading
+              ? 'Estamos consolidando tus transacciones.'
+              : searchTerm
+                ? 'No hay gastos cuya descripcion contenga "' + searchTerm + '" entre el ' + periodLabel + '.'
+                : 'No hay gastos entre el ' + periodLabel + '.'
+          }}
+        </p>
+      </section>
+    </ng-template>
+  </main>
+</div>
