@@ -1051,7 +1051,12 @@ export class ListadoTransaccionesPage implements OnInit {
           return false;
         }
 
-        if (estadoFiltro && estadoDetalleFiltro !== estadoFiltro) {
+        // Con "Todos" y "Vencidos" activos, un detalle vencido (p. ej. PAGO PARCIAL)
+        // se muestra aunque no coincida con el filtro de Estado.
+        const vencidoIncluidoEnTodos =
+          todosDetalleActivo && vencidosActivos && this.isDetalleVencido(row.detalle);
+
+        if (estadoFiltro && estadoDetalleFiltro !== estadoFiltro && !vencidoIncluidoEnTodos) {
           return false;
         }
 
@@ -11666,7 +11671,12 @@ export class ListadoTransaccionesPage implements OnInit {
           soloHoy: false,
           mesActual: false,
           hastaHoy: false,
-          ...(this.isDetalleViewMode ? { todosDetalle: false } : { mesFiltro: null, anioFiltro: null }),
+          // En Pago Rapido, "Todos" ya incluye los vencidos: marcar Vencidos no lo desmarca.
+          ...(this.isDetalleViewMode
+            ? controlName === 'vencidos'
+              ? {}
+              : { todosDetalle: false }
+            : { mesFiltro: null, anioFiltro: null }),
           fechaDesde: '',
           fechaHasta: '',
         },
