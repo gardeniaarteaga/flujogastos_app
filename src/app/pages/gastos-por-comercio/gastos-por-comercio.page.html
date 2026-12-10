@@ -56,7 +56,11 @@
             formControlName="comercio"
             placeholder="Ej. Walmart, Super Selectos, Netflix..."
             autocomplete="off"
+            list="comercioSugerencias"
           />
+          <datalist id="comercioSugerencias">
+            <option *ngFor="let suggestion of merchantSuggestions" [value]="suggestion"></option>
+          </datalist>
         </label>
 
         <label class="field">

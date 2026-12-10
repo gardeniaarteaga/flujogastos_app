@@ -151,6 +151,8 @@ export class GastosPorComercioPage implements OnInit {
   report: MerchantReport = this.createEmptyReport();
   /** Comercio elegido en el ranking para ver solo sus transacciones. */
   selectedMerchantKey = '';
+  /** Descripciones distintas del usuario, para el autocompletado del buscador. */
+  merchantSuggestions: string[] = [];
 
   private formasPago: CatalogoFormaPago[] = [];
   private participantes: CatalogoParticipante[] = [];
@@ -287,6 +289,7 @@ export class GastosPorComercioPage implements OnInit {
     this.records = this.buildRecords(
       Array.isArray(data.transacciones) ? (data.transacciones as TransaccionListado[]) : [],
     );
+    this.merchantSuggestions = this.buildMerchantSuggestions(this.records);
     this.rebuildReport();
   }
 
@@ -340,6 +343,24 @@ export class GastosPorComercioPage implements OnInit {
       merchants,
       transactions: [...scoped].sort((a, b) => b.date.getTime() - a.date.getTime()),
     };
+  }
+
+  /** Una sugerencia por descripcion distinta, las mas usadas primero. */
+  private buildMerchantSuggestions(records: MerchantExpenseRecord[]): string[] {
+    const counts = new Map<string, { name: string; count: number }>();
+
+    for (const record of records) {
+      if (record.description === 'Sin descripcion') {
+        continue;
+      }
+      const entry = counts.get(record.descriptionKey) ?? { name: record.description, count: 0 };
+      entry.count += 1;
+      counts.set(record.descriptionKey, entry);
+    }
+
+    return Array.from(counts.values())
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .map((entry) => entry.name);
   }
 
   private buildMerchantGroups(records: MerchantExpenseRecord[]): MerchantGroup[] {
