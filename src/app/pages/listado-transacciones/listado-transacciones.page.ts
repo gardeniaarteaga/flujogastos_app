@@ -424,6 +424,7 @@ export class ListadoTransaccionesPage implements OnInit {
     pendientePago: [false],
     excluirPagados: [this.viewMode !== 'detalle'],
     enviadas: [false],
+    propios: [false],
     compartidos: [false],
     pendienteRegistro: [false],
     fechaDesde: ['', [this.dateDisplayValidator()]],
@@ -847,6 +848,10 @@ export class ListadoTransaccionesPage implements OnInit {
         return false;
       }
 
+      if (filtros.propios && !transaccion.es_propietario) {
+        return false;
+      }
+
       if (
         filtros.pendienteRegistro &&
         this.normalizeText(transaccion.nombre_estado_registro ?? '') !== 'pendiente'
@@ -1030,6 +1035,10 @@ export class ListadoTransaccionesPage implements OnInit {
           return false;
         }
 
+        if (filtros.propios && !row.transaccion.es_propietario) {
+          return false;
+        }
+
         if (filtros.compartidos && row.detalle.es_titular) {
           return false;
         }
@@ -1202,6 +1211,7 @@ export class ListadoTransaccionesPage implements OnInit {
       chips.push(f.fechaTipoFiltro === 'transaccion' ? 'Mes actual (Transaccion)' : 'Mes actual (Programada)');
     }
     if (f.enviadas) chips.push('Recibidos');
+    if (f.propios) chips.push('Propios');
     if (f.compartidos) chips.push('Compartidos');
     if (f.estado) chips.push(String(f.estado));
     if (f.idParticipante !== null && f.idParticipante !== undefined) {
@@ -11159,6 +11169,7 @@ export class ListadoTransaccionesPage implements OnInit {
       pendientePago: false,
       excluirPagados: this.viewMode !== 'detalle',
       enviadas: false,
+      propios: false,
       compartidos: false,
       pendienteRegistro: false,
       fechaDesde: '',
@@ -11467,6 +11478,7 @@ export class ListadoTransaccionesPage implements OnInit {
         pendientePago: false,
         excluirPagados: true,
         enviadas: false,
+        propios: false,
         compartidos: false,
         pendienteRegistro: false,
         fechaDesde: '',
@@ -11499,6 +11511,7 @@ export class ListadoTransaccionesPage implements OnInit {
       !filtros.vencidos &&
       !filtros.pendientePago &&
       !filtros.enviadas &&
+      !filtros.propios &&
       !filtros.compartidos &&
       !filtros.pendienteRegistro &&
       filtros.mesFiltro === null &&
@@ -11563,6 +11576,19 @@ export class ListadoTransaccionesPage implements OnInit {
     }
 
     this.filtrosForm.controls.enviadas.setValue(checked);
+
+    if (checked && this.filtrosForm.controls.propios.value) {
+      this.filtrosForm.controls.propios.setValue(false);
+    }
+  }
+
+  onPropiosToggle(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.filtrosForm.controls.propios.setValue(checked);
+
+    if (checked && this.filtrosForm.controls.enviadas.value) {
+      this.filtrosForm.controls.enviadas.setValue(false);
+    }
   }
 
   onCompartidosToggle(event: Event): void {
@@ -11616,6 +11642,7 @@ export class ListadoTransaccionesPage implements OnInit {
         vencidos: false,
         pendientePago: false,
         enviadas: true,
+        propios: false,
         compartidos: false,
         pendienteRegistro: false,
         fechaDesde: '',
