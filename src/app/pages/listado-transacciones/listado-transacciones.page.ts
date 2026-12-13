@@ -6161,7 +6161,8 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   /**
-   * Secciones (acordeon) del detalle: primero el titular y luego cada participante,
+   * Secciones (acordeon) del detalle: primero el usuario logueado, luego el titular y
+   * despues cada participante,
    * cada una con todas sus cuotas ordenadas por numero de cuota.
    */
   getDetailModalParticipantSections(): DetailParticipantSection[] {
@@ -6193,12 +6194,26 @@ export class ListadoTransaccionesPage implements OnInit {
         ...seccion,
         cuotas: [...seccion.cuotas].sort((left, right) => left.numero_cuota - right.numero_cuota),
       }))
-      .sort((left, right) => Number(right.esTitular) - Number(left.esTitular));
+      .sort(
+        (left, right) =>
+          Number(right.esUsuarioLogueado) - Number(left.esUsuarioLogueado) ||
+          Number(right.esTitular) - Number(left.esTitular),
+      );
   }
 
-  /** Por defecto solo el acordeon del titular esta abierto. */
+  /**
+   * Por defecto solo esta abierto el acordeon del usuario logueado (sea titular o
+   * participante). Si el usuario no tiene cuotas en la transaccion, se abre el del titular.
+   */
   isDetailSectionOpen(seccion: DetailParticipantSection): boolean {
-    return this.detailSeccionesAbiertas.get(seccion.id_participante) ?? seccion.esTitular;
+    const abierta = this.detailSeccionesAbiertas.get(seccion.id_participante);
+    if (abierta !== undefined) {
+      return abierta;
+    }
+    if (seccion.esUsuarioLogueado) {
+      return true;
+    }
+    return seccion.esTitular && this.getDetailModalCurrentUserCuotas().length === 0;
   }
 
   toggleDetailSection(seccion: DetailParticipantSection): void {
