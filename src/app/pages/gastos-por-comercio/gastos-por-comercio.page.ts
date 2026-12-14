@@ -74,11 +74,60 @@ interface MerchantExpenseRecord {
   interestPending: number;
   pendingAmount: number;
   cuotas: number;
+  /** Categoria y subcategoria juntas ("Categoria / Subcategoria"), para mostrar. */
   categoryName: string;
+  /** Solo la categoria, para el filtro del detalle. */
+  mainCategoryName: string;
+  /** Solo la subcategoria (vacia si no tiene), para el filtro del detalle. */
+  subcategoryName: string;
   paymentMethodName: string;
   statusName: string;
   originLabel: string;
   sourceType: ExpenseSourceType;
+  /** Cuotas individuales del usuario en esta transaccion, cada una con su propio estado. */
+  cuotaRows: MerchantCuotaRow[];
+}
+
+/** Una cuota individual del usuario logueado, para la tabla de detalle. */
+interface MerchantCuotaRow {
+  rowId: number;
+  transactionId: number;
+  /** Fecha programada de la cuota (o la de la transaccion si no tiene). */
+  date: Date;
+  transactionDate: Date;
+  description: string;
+  numeroCuota: number;
+  totalCuotas: number;
+  categoryName: string;
+  mainCategoryName: string;
+  subcategoryName: string;
+  paymentMethodName: string;
+  /** Estado de la cuota (no el estado general de la transaccion). */
+  statusName: string;
+  originLabel: string;
+  sourceType: ExpenseSourceType;
+  amount: number;
+  paidAmount: number;
+  interestPaid: number;
+  interestPending: number;
+  pendingAmount: number;
+}
+
+type DetalleEstadoFiltro = 'todo' | 'pendiente' | 'pagado';
+
+/** Totales de las cuotas filtradas, para las tarjetas KPI y el avance de pago. */
+interface FilteredSummary {
+  gastado: number;
+  intereses: number;
+  interesesPagados: number;
+  interesesPendientes: number;
+  pagado: number;
+  pendiente: number;
+  propio: number;
+  recibido: number;
+  transacciones: number;
+  promedio: number;
+  ratio: number;
 }
 
 interface MerchantGroup {
@@ -155,10 +204,30 @@ export class GastosPorComercioPage implements OnInit {
   selectedMerchantKey = '';
   /** Descripciones distintas del usuario, para el autocompletado del buscador. */
   merchantSuggestions: string[] = [];
+  /** Filtro de la tabla de detalle: todas, solo con saldo pendiente o solo pagadas. */
+  detalleEstadoFiltro: DetalleEstadoFiltro = 'todo';
+  readonly detalleEstadoOpciones: Array<{ value: DetalleEstadoFiltro; label: string }> = [
+    { value: 'todo', label: 'Todo' },
+    { value: 'pendiente', label: 'Pendiente' },
+    { value: 'pagado', label: 'Pagado' },
+  ];
+  /** Filtros de categoria/subcategoria del detalle ('' = todas). */
+  detalleCategoria = '';
+  detalleSubcategoria = '';
+  /** La seccion de detalle arranca abierta (visible). */
+  detalleExpanded = true;
+  /** La seccion de coincidencias (ranking de comercios) arranca colapsada; solo se ve su cabecera. */
+  coincidenciasExpanded = false;
+  /** Paginacion de la tabla de detalle (cuotas). */
+  readonly detallePageSize = 25;
+  detallePage = 1;
 
   private formasPago: CatalogoFormaPago[] = [];
   private participantes: CatalogoParticipante[] = [];
   private records: MerchantExpenseRecord[] = [];
+  private detalleCuotasCache: { report: MerchantReport; key: string; rows: MerchantCuotaRow[] } | null =
+    null;
+  private filteredSummaryCache: { rows: MerchantCuotaRow[]; summary: FilteredSummary } | null = null;
 
   get periodLabel(): string {
     const { start, end } = this.getSelectedRange();
@@ -171,6 +240,195 @@ export class GastosPorComercioPage implements OnInit {
 
   get selectedMerchantName(): string {
     return this.report.merchants.find((item) => item.key === this.selectedMerchantKey)?.name ?? '';
+  }
+
+  /**
+   * Cuotas individuales del detalle, filtradas por categoria/subcategoria y por el
+   * estado de cada cuota. Ordenadas por ID de transaccion ascendente y luego por cuota.
+   */
+  get detalleCuotas(): MerchantCuotaRow[] {
+    const cacheKey = `${this.detalleCategoria}|${this.detalleSubcategoria}|${this.detalleEstadoFiltro}`;
+    if (this.detalleCuotasCache?.report !== this.report || this.detalleCuotasCache.key !== cacheKey) {
+      this.detalleCuotasCache = { report: this.report, key: cacheKey, rows: this.computeDetalleCuotas() };
+    }
+    return this.detalleCuotasCache.rows;
+  }
+
+  /**
+   * Resumen (tarjetas KPI y "Gastado vs. pagado") calculado sobre las cuotas que dejan
+   * pasar los filtros del detalle (categoria, subcategoria y estado).
+   */
+  get avanceResumen(): FilteredSummary {
+    const rows = this.detalleCuotas;
+    if (this.filteredSummaryCache?.rows === rows) {
+      return this.filteredSummaryCache.summary;
+    }
+
+    const sum = (items: MerchantCuotaRow[], pick: (row: MerchantCuotaRow) => number) =>
+      this.roundMoney(items.reduce((total, row) => total + pick(row), 0));
+    const gastado = sum(rows, (row) => row.amount);
+    const interesesPagados = sum(rows, (row) => row.interestPaid);
+    const interesesPendientes = sum(rows, (row) => row.interestPending);
+    const intereses = this.roundMoney(interesesPagados + interesesPendientes);
+    const pagado = sum(rows, (row) => row.paidAmount);
+    const costoTotal = gastado + intereses;
+    const transacciones = new Set(rows.map((row) => row.transactionId)).size;
+
+    const summary: FilteredSummary = {
+      gastado,
+      intereses,
+      interesesPagados,
+      interesesPendientes,
+      pagado,
+      pendiente: sum(rows, (row) => row.pendingAmount),
+      propio: sum(rows.filter((row) => row.sourceType === 'own'), (row) => row.amount),
+      recibido: sum(rows.filter((row) => row.sourceType === 'assigned'), (row) => row.amount),
+      transacciones,
+      promedio: transacciones > 0 ? this.roundMoney(gastado / transacciones) : 0,
+      ratio: costoTotal > 0 ? Math.min(1, pagado / costoTotal) : 0,
+    };
+    this.filteredSummaryCache = { rows, summary };
+    return summary;
+  }
+
+  private computeDetalleCuotas(): MerchantCuotaRow[] {
+    return this.report.transactions
+      .flatMap((record) => record.cuotaRows)
+      .filter(
+        (row) =>
+          (!this.detalleCategoria || row.mainCategoryName === this.detalleCategoria) &&
+          (!this.detalleSubcategoria || row.subcategoryName === this.detalleSubcategoria) &&
+          this.matchesDetalleEstado(row),
+      )
+      .sort((a, b) => a.transactionId - b.transactionId || a.numeroCuota - b.numeroCuota);
+  }
+
+  get detalleTotalPages(): number {
+    return Math.max(1, Math.ceil(this.detalleCuotas.length / this.detallePageSize));
+  }
+
+  /** Pagina actual, acotada por si los filtros redujeron el numero de paginas. */
+  get detalleCurrentPage(): number {
+    return Math.min(Math.max(1, this.detallePage), this.detalleTotalPages);
+  }
+
+  get detallePageItems(): MerchantCuotaRow[] {
+    const start = (this.detalleCurrentPage - 1) * this.detallePageSize;
+    return this.detalleCuotas.slice(start, start + this.detallePageSize);
+  }
+
+  get detallePageStart(): number {
+    return this.detalleCuotas.length === 0
+      ? 0
+      : (this.detalleCurrentPage - 1) * this.detallePageSize + 1;
+  }
+
+  get detallePageEnd(): number {
+    return Math.min(this.detalleCurrentPage * this.detallePageSize, this.detalleCuotas.length);
+  }
+
+  changeDetallePage(delta: number): void {
+    this.detallePage = Math.min(
+      this.detalleTotalPages,
+      Math.max(1, this.detalleCurrentPage + delta),
+    );
+    this.cdr.markForCheck();
+  }
+
+  get detalleTotals(): { amount: number; paidAmount: number; interestPaid: number; pendingAmount: number } {
+    const items = this.detalleCuotas;
+    const sum = (pick: (item: MerchantCuotaRow) => number) =>
+      this.roundMoney(items.reduce((total, item) => total + pick(item), 0));
+    return {
+      amount: sum((item) => item.amount),
+      paidAmount: sum((item) => item.paidAmount),
+      interestPaid: sum((item) => item.interestPaid),
+      pendingAmount: sum((item) => item.pendingAmount),
+    };
+  }
+
+  setDetalleEstadoFiltro(value: DetalleEstadoFiltro): void {
+    this.detalleEstadoFiltro = value;
+    this.detallePage = 1;
+    this.cdr.markForCheck();
+  }
+
+  /** Categorias presentes en las transacciones del reporte, ordenadas alfabeticamente. */
+  get detalleCategoriaOpciones(): string[] {
+    return this.uniqueSorted(this.report.transactions.map((item) => item.mainCategoryName));
+  }
+
+  /** Subcategorias de la categoria elegida (o de todas si no hay categoria elegida). */
+  get detalleSubcategoriaOpciones(): string[] {
+    return this.uniqueSorted(
+      this.report.transactions
+        .filter((item) => !this.detalleCategoria || item.mainCategoryName === this.detalleCategoria)
+        .map((item) => item.subcategoryName),
+    );
+  }
+
+  onDetalleCategoriaChange(value: string): void {
+    this.detalleCategoria = value;
+    this.detalleSubcategoria = '';
+    this.detallePage = 1;
+    this.cdr.markForCheck();
+  }
+
+  /** Vuelve a "Todas las categorias" y "Todas las subcategorias". */
+  resetDetalleCategorias(): void {
+    this.detalleCategoria = '';
+    this.detalleSubcategoria = '';
+    this.detallePage = 1;
+    this.cdr.markForCheck();
+  }
+
+  onDetalleSubcategoriaChange(value: string): void {
+    this.detalleSubcategoria = value;
+    this.detallePage = 1;
+    this.cdr.markForCheck();
+  }
+
+  toggleCoincidencias(): void {
+    this.coincidenciasExpanded = !this.coincidenciasExpanded;
+    this.cdr.markForCheck();
+  }
+
+  toggleDetalle(): void {
+    this.detalleExpanded = !this.detalleExpanded;
+    this.cdr.markForCheck();
+  }
+
+  /** Pendiente = cuota pendiente o con pago parcial; Pagado = cuota pagada. Usa el estado de la cuota. */
+  private matchesDetalleEstado(row: MerchantCuotaRow): boolean {
+    if (this.detalleEstadoFiltro === 'todo') {
+      return true;
+    }
+    const estado = this.normalizeText(row.statusName);
+    const pagada = estado === 'pagado' || estado === 'pagada';
+    return this.detalleEstadoFiltro === 'pagado' ? pagada : !pagada;
+  }
+
+  trackCuotaRow(_index: number, row: MerchantCuotaRow): string {
+    return `${row.transactionId}-${row.rowId}`;
+  }
+
+  private uniqueSorted(values: string[]): string[] {
+    return Array.from(new Set(values.filter(Boolean))).sort((a, b) =>
+      a.localeCompare(b, 'es', { sensitivity: 'base' }),
+    );
+  }
+
+  /** Si tras recalcular el reporte la categoria/subcategoria elegida ya no existe, vuelve a "Todas". */
+  private syncDetalleCategoriaFiltros(): void {
+    if (this.detalleCategoria && !this.detalleCategoriaOpciones.includes(this.detalleCategoria)) {
+      this.detalleCategoria = '';
+    }
+    if (
+      this.detalleSubcategoria &&
+      !this.detalleSubcategoriaOpciones.includes(this.detalleSubcategoria)
+    ) {
+      this.detalleSubcategoria = '';
+    }
   }
 
   get currentUserParticipante(): CatalogoParticipante | null {
@@ -348,6 +606,8 @@ export class GastosPorComercioPage implements OnInit {
       merchants,
       transactions: [...scoped].sort((a, b) => b.date.getTime() - a.date.getTime()),
     };
+    this.syncDetalleCategoriaFiltros();
+    this.detallePage = 1;
     this.cdr.markForCheck();
   }
 
@@ -431,11 +691,32 @@ export class GastosPorComercioPage implements OnInit {
         return [];
       }
 
+      const description = transaction.descripcion?.trim() || 'Sin descripcion';
+      const categoryName =
+        [transaction.nombre_categoria, transaction.nombre_subcategoria]
+          .map((value) => value?.trim())
+          .filter(Boolean)
+          .join(' / ') || 'Sin categoria';
+      const mainCategoryName = transaction.nombre_categoria?.trim() || 'Sin categoria';
+      const subcategoryName = transaction.nombre_subcategoria?.trim() || '';
+      const paymentMethodName =
+        transaction.nombre_forma_pago?.trim() ||
+        paymentMethod?.nombre_forma?.trim() ||
+        'Sin metodo de pago';
+      const transactionStatus =
+        transaction.nombre_estado?.trim() ||
+        transaction.nombre_estado_registro?.trim() ||
+        'Sin estado';
+      const originLabel = transaction.es_propietario
+        ? 'Propio'
+        : this.resolveSenderLabel(transaction);
+
       let amount = 0;
       let paidAmount = 0;
       let interestPaid = 0;
       let interestPending = 0;
       let pendingAmount = 0;
+      const cuotaRows: MerchantCuotaRow[] = [];
       for (const detail of detalles) {
         const normalized = this.normalizeDetailAmounts(detail, paymentMethod);
         amount += normalized.baseAmount;
@@ -443,9 +724,29 @@ export class GastosPorComercioPage implements OnInit {
         interestPaid += normalized.interestPaid;
         interestPending += normalized.interestPending;
         pendingAmount += normalized.pendingDebt;
-      }
 
-      const description = transaction.descripcion?.trim() || 'Sin descripcion';
+        cuotaRows.push({
+          rowId: detail.id,
+          transactionId: transaction.id_transaccion,
+          date: this.parseDateOnly(detail.fecha_programada) ?? date,
+          transactionDate: date,
+          description,
+          numeroCuota: detail.numero_cuota || 1,
+          totalCuotas: detail.total_cuotas || detalles.length,
+          categoryName,
+          mainCategoryName,
+          subcategoryName,
+          paymentMethodName: detail.nombre_forma_pago?.trim() || paymentMethodName,
+          statusName: detail.nombre_estado?.trim() || transactionStatus,
+          originLabel,
+          sourceType: transaction.es_propietario ? 'own' : 'assigned',
+          amount: this.roundMoney(normalized.baseAmount),
+          paidAmount: this.roundMoney(normalized.amountPaid),
+          interestPaid: this.roundMoney(normalized.interestPaid),
+          interestPending: this.roundMoney(normalized.interestPending),
+          pendingAmount: this.roundMoney(normalized.pendingDebt),
+        });
+      }
 
       return [
         {
@@ -459,20 +760,14 @@ export class GastosPorComercioPage implements OnInit {
           interestPending: this.roundMoney(interestPending),
           pendingAmount: this.roundMoney(pendingAmount),
           cuotas: detalles.length,
-          categoryName: [transaction.nombre_categoria, transaction.nombre_subcategoria]
-            .map((value) => value?.trim())
-            .filter(Boolean)
-            .join(' / ') || 'Sin categoria',
-          paymentMethodName:
-            transaction.nombre_forma_pago?.trim() ||
-            paymentMethod?.nombre_forma?.trim() ||
-            'Sin metodo de pago',
-          statusName:
-            transaction.nombre_estado?.trim() ||
-            transaction.nombre_estado_registro?.trim() ||
-            'Sin estado',
-          originLabel: transaction.es_propietario ? 'Propio' : this.resolveSenderLabel(transaction),
+          categoryName,
+          mainCategoryName,
+          subcategoryName,
+          paymentMethodName,
+          statusName: transactionStatus,
+          originLabel,
           sourceType: transaction.es_propietario ? 'own' : 'assigned',
+          cuotaRows,
         },
       ];
     });

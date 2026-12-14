@@ -1,10 +1,26 @@
 /* Estilos base compartidos con gastos-por-categoria.page.css; aqui solo lo propio. */
 
+/* Cabecera compacta: solo titulo y periodo, este ultimo en una sola linea. */
+.hero-report {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.hero-report h2 {
+  max-width: none;
+}
+
+.hero-score {
+  width: auto;
+  min-height: 0;
+}
+
 /* El rango de fechas es mas largo que el "Mes" de gastos por categoria. */
 .hero-score strong {
   font-size: 1rem;
   line-height: 1.25;
   letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .merchant-filters-grid {
@@ -102,6 +118,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Tabla de detalle: 1pt mas grande que las demas tablas del reporte. */
+.detalle-table-wrap table {
+  font-size: calc(0.88rem + 1pt);
+}
+
+.detalle-table-wrap thead th {
+  font-size: calc(0.76rem + 1pt);
+  vertical-align: bottom;
+}
+
 .nowrap {
   white-space: nowrap;
 }
@@ -119,6 +145,195 @@
   font-weight: 700;
 }
 
+.detalle-toggle {
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.detalle-chevron {
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.detalle-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  margin: 0.9rem 0;
+}
+
+.detalle-filter-field {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 12rem;
+}
+
+.detalle-filter-field > span,
+.detalle-filter-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.detalle-filter-field select {
+  min-height: 2.35rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #d8e2ee;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  color: #172033;
+  font-size: 0.9rem;
+}
+
+.detalle-filter-field select:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+.detalle-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.estado-filter {
+  display: inline-flex;
+  padding: 0.2rem;
+  border: 1px solid #d8e2ee;
+  border-radius: 999px;
+  background: #f8fafc;
+}
+
+.estado-filter-button {
+  padding: 0.35rem 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.estado-filter-button:hover {
+  color: #172033;
+}
+
+/* Cada opcion con su color: Todo azul, Pendiente ambar, Pagado verde. */
+.estado-filter-button--todo {
+  color: #2457b8;
+}
+
+.estado-filter-button--pendiente {
+  color: #b45309;
+}
+
+.estado-filter-button--pagado {
+  color: #18794e;
+}
+
+.estado-filter-button.active {
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+}
+
+.estado-filter-button--todo.active {
+  background: #2457b8;
+}
+
+.estado-filter-button--pendiente.active {
+  background: #d97706;
+}
+
+.estado-filter-button--pagado.active {
+  background: #18794e;
+}
+
+.estado-filter-button.active:hover {
+  color: #ffffff;
+}
+
+.detalle-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0 0;
+  color: #5f6f82;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.detalle-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.detalle-page-button {
+  padding: 0.35rem 0.85rem;
+  border: 1px solid #d8e2ee;
+  border-radius: 0.6rem;
+  background: #ffffff;
+  color: #172033;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Boton redondo con icono para volver a "Todas" en categoria y subcategoria. */
+.detalle-reset-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  padding: 0;
+  border: 1px solid #c7d7f0;
+  border-radius: 999px;
+  background: #eef4ff;
+  color: #2457b8;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.2s ease;
+}
+
+.detalle-reset-button:hover:not(:disabled) {
+  background: #2457b8;
+  color: #ffffff;
+  transform: rotate(-90deg);
+}
+
+.detalle-reset-button:disabled {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #cbd5e1;
+  cursor: not-allowed;
+}
+
+.detalle-page-button:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.merchant-table-wrap td.detalle-empty {
+  padding: 1rem;
+  color: #64748b;
+  text-align: center;
+}
+
 .cuotas-note {
   display: block;
   color: #64748b;
@@ -128,4 +343,128 @@
   .merchant-filters-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ------------------------------------------------------------------
+   Todo el reporte 1pt mas grande. Los estilos base (compartidos con
+   gastos-por-categoria) no se tocan: aqui se sobreescriben con +1pt,
+   acotados a .merchant-report para no afectar otras pantallas.
+   ------------------------------------------------------------------ */
+.merchant-report .panel {
+  font-size: calc(1rem + 1pt);
+}
+
+.merchant-report .hero-report h2 {
+  font-size: clamp(calc(1.45rem + 1pt), calc(2.1vw + 1pt), calc(2rem + 1pt));
+}
+
+.merchant-report .hero-report p,
+.merchant-report .state-panel p {
+  font-size: calc(0.92rem + 1pt);
+}
+
+.merchant-report .hero-score-label {
+  font-size: calc(0.7rem + 1pt);
+}
+
+.merchant-report .hero-score strong {
+  font-size: calc(1rem + 1pt);
+}
+
+.merchant-report .report-refresh-button,
+.merchant-report .compact-button {
+  font-size: calc(0.88rem + 1pt);
+}
+
+.merchant-report .panel-kicker,
+.merchant-report .kpi-label {
+  font-size: calc(0.72rem + 1pt);
+}
+
+.merchant-report .panel-heading h3 {
+  font-size: calc(0.98rem + 1pt);
+}
+
+.merchant-report .score-chip {
+  font-size: calc(0.74rem + 1pt);
+}
+
+.merchant-report .field span {
+  font-size: calc(0.76rem + 1pt);
+}
+
+.merchant-report .field input,
+.merchant-report .field select {
+  font-size: calc(0.92rem + 1pt);
+}
+
+.merchant-report .kpi-card strong {
+  font-size: calc(1.7rem + 1pt);
+}
+
+.merchant-report .kpi-card p {
+  font-size: calc(0.9rem + 1pt);
+}
+
+.merchant-report .metric-chip span {
+  font-size: calc(0.74rem + 1pt);
+}
+
+.merchant-report .metric-chip strong {
+  font-size: calc(0.96rem + 1pt);
+}
+
+.merchant-report .status-pill {
+  font-size: calc(0.78rem + 1pt);
+}
+
+.merchant-report .merchant-table-wrap table {
+  font-size: calc(0.88rem + 1pt);
+}
+
+.merchant-report .merchant-table-wrap thead th {
+  font-size: calc(0.76rem + 1pt);
+}
+
+/* La tabla de detalle ya iba 1pt por encima de las demas: se mantiene esa diferencia. */
+.merchant-report .detalle-table-wrap table {
+  font-size: calc(0.88rem + 2pt);
+}
+
+.merchant-report .detalle-table-wrap thead th {
+  font-size: calc(0.76rem + 2pt);
+}
+
+.merchant-report .detalle-filter-field > span,
+.merchant-report .detalle-filter-label {
+  font-size: calc(0.78rem + 1pt);
+}
+
+.merchant-report .detalle-filter-field select {
+  font-size: calc(0.9rem + 1pt);
+}
+
+.merchant-report .estado-filter-button {
+  font-size: calc(0.82rem + 1pt);
+}
+
+.merchant-report .detalle-chevron {
+  font-size: calc(0.85rem + 1pt);
+}
+
+.merchant-report .detalle-pagination {
+  font-size: calc(0.84rem + 1pt);
+}
+
+/* Gastado vs. pagado: cada etiqueta con el color de su tarjeta KPI. */
+.merchant-report .metric-chip--gastado span {
+  color: #c2410c;
+}
+
+.merchant-report .metric-chip--intereses span {
+  color: #7c3aed;
+}
+
+.merchant-report .metric-chip--pagado span {
+  color: #18794e;
 }

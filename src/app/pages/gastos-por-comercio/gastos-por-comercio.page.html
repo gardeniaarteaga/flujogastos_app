@@ -7,28 +7,12 @@
     </section>
   </aside>
 
-  <main class="content">
+  <main class="content merchant-report">
     <app-session-strip></app-session-strip>
 
     <section class="hero-report panel">
       <div class="hero-copy">
         <h2>Gasto por comercio</h2>
-        <p>
-          Escribe un comercio o una descripcion para ver cuanto has gastado, cuanto has pagado y
-          cuanto llevas en intereses. Se cuenta la parte que te corresponde de cada transaccion, por
-          su fecha de compra y sin anuladas.
-        </p>
-
-        <div class="hero-actions">
-          <button
-            type="button"
-            class="secondary-button report-refresh-button"
-            (click)="loadPage()"
-            [disabled]="loading"
-          >
-            {{ loading ? 'Actualizando...' : 'Actualizar reporte' }}
-          </button>
-        </div>
       </div>
 
       <div class="hero-score">
@@ -91,28 +75,28 @@
       <section class="kpi-grid">
         <article class="kpi-card panel tone-warning">
           <span class="kpi-label">Total gastado</span>
-          <strong>{{ formatCurrency(report.totalAmount) }}</strong>
+          <strong>{{ formatCurrency(avanceResumen.gastado) }}</strong>
           <p>
-            {{ report.totalTransactions }} transacciones · promedio
-            {{ formatCurrency(report.averageTicket) }}
+            {{ avanceResumen.transacciones }} transacciones · promedio
+            {{ formatCurrency(avanceResumen.promedio) }}
           </p>
         </article>
         <article class="kpi-card panel tone-good">
           <span class="kpi-label">Total pagado</span>
-          <strong>{{ formatCurrency(report.paidAmount) }}</strong>
-          <p>{{ formatPercent(report.paidRatio) }} de lo gastado mas intereses</p>
+          <strong>{{ formatCurrency(avanceResumen.pagado) }}</strong>
+          <p>{{ formatPercent(avanceResumen.ratio) }} de lo gastado mas intereses</p>
         </article>
         <article class="kpi-card panel tone-info">
           <span class="kpi-label">Intereses pagados</span>
-          <strong>{{ formatCurrency(report.interestPaid) }}</strong>
-          <p>Intereses pendientes: {{ formatCurrency(report.interestPending) }}</p>
+          <strong>{{ formatCurrency(avanceResumen.interesesPagados) }}</strong>
+          <p>Intereses pendientes: {{ formatCurrency(avanceResumen.interesesPendientes) }}</p>
         </article>
         <article class="kpi-card panel tone-neutral">
           <span class="kpi-label">Pendiente por pagar</span>
-          <strong>{{ formatCurrency(report.pendingAmount) }}</strong>
+          <strong>{{ formatCurrency(avanceResumen.pendiente) }}</strong>
           <p>
-            Propio: {{ formatCurrency(report.ownAmount) }} · Recibido:
-            {{ formatCurrency(report.assignedAmount) }}
+            Propio: {{ formatCurrency(avanceResumen.propio) }} · Recibido:
+            {{ formatCurrency(avanceResumen.recibido) }}
           </p>
         </article>
       </section>
@@ -123,39 +107,47 @@
             <span class="panel-kicker">Gastado vs. pagado</span>
             <h3>Avance de pago</h3>
           </div>
-          <span class="score-chip">{{ formatPercent(report.paidRatio) }} pagado</span>
+          <span class="score-chip">{{ formatPercent(avanceResumen.ratio) }} pagado</span>
         </div>
 
-        <div class="paid-progress" role="img" [attr.aria-label]="formatPercent(report.paidRatio) + ' pagado'">
-          <div class="paid-progress-fill" [style.width.%]="report.paidRatio * 100"></div>
+        <div class="paid-progress" role="img" [attr.aria-label]="formatPercent(avanceResumen.ratio) + ' pagado'">
+          <div class="paid-progress-fill" [style.width.%]="avanceResumen.ratio * 100"></div>
         </div>
 
         <div class="detail-summary-grid">
-          <article class="metric-chip">
+          <article class="metric-chip metric-chip--gastado">
             <span>Gastado</span>
-            <strong>{{ formatCurrency(report.totalAmount) }}</strong>
+            <strong>{{ formatCurrency(avanceResumen.gastado) }}</strong>
           </article>
-          <article class="metric-chip">
+          <article class="metric-chip metric-chip--intereses">
             <span>+ Intereses (pagados y pendientes)</span>
-            <strong>{{ formatCurrency(report.interestPaid + report.interestPending) }}</strong>
+            <strong>{{ formatCurrency(avanceResumen.intereses) }}</strong>
           </article>
-          <article class="metric-chip">
+          <article class="metric-chip metric-chip--pagado">
             <span>Pagado</span>
-            <strong>{{ formatCurrency(report.paidAmount) }}</strong>
+            <strong>{{ formatCurrency(avanceResumen.pagado) }}</strong>
           </article>
         </div>
       </article>
 
       <article class="panel" *ngIf="report.merchants.length > 1 || !selectedMerchantKey">
-        <div class="panel-heading">
+        <button
+          type="button"
+          class="panel-heading detalle-toggle"
+          [attr.aria-expanded]="coincidenciasExpanded"
+          (click)="toggleCoincidencias()"
+        >
           <div>
             <span class="panel-kicker">Coincidencias</span>
             <h3>{{ searchTerm ? 'Comercios que coinciden' : 'Comercios con mas gasto' }}</h3>
           </div>
-          <span class="score-chip">{{ report.merchants.length }} comercios</span>
-        </div>
+          <div class="detalle-heading-actions">
+            <span class="score-chip">{{ report.merchants.length }} comercios</span>
+            <span class="detalle-chevron" aria-hidden="true">{{ coincidenciasExpanded ? '&#9650;' : '&#9660;' }}</span>
+          </div>
+        </button>
 
-        <div class="table-wrap merchant-table-wrap">
+        <div *ngIf="coincidenciasExpanded" class="table-wrap merchant-table-wrap">
           <table>
             <thead>
               <tr>
@@ -188,39 +180,114 @@
       </article>
 
       <article class="panel">
-        <div class="panel-heading">
+        <button
+          type="button"
+          class="panel-heading detalle-toggle"
+          [attr.aria-expanded]="detalleExpanded"
+          (click)="toggleDetalle()"
+        >
           <div>
             <span class="panel-kicker">Detalle</span>
             <h3>Transacciones</h3>
           </div>
-          <span class="score-chip">{{ report.totalTransactions }} transacciones</span>
+          <div class="detalle-heading-actions">
+            <span class="score-chip">{{ detalleCuotas.length }} {{ detalleCuotas.length === 1 ? 'cuota' : 'cuotas' }}</span>
+            <span class="detalle-chevron" aria-hidden="true">{{ detalleExpanded ? '&#9650;' : '&#9660;' }}</span>
+          </div>
+        </button>
+
+        <ng-container *ngIf="detalleExpanded">
+        <div class="detalle-filters">
+          <label class="field detalle-filter-field">
+            <span>Categoria</span>
+            <select
+              [value]="detalleCategoria"
+              (change)="onDetalleCategoriaChange($any($event.target).value)"
+            >
+              <option value="">Todas las categorias</option>
+              <option
+                *ngFor="let categoria of detalleCategoriaOpciones"
+                [value]="categoria"
+                [selected]="categoria === detalleCategoria"
+              >
+                {{ categoria }}
+              </option>
+            </select>
+          </label>
+          <label class="field detalle-filter-field">
+            <span>Subcategoria</span>
+            <select
+              [value]="detalleSubcategoria"
+              [disabled]="detalleSubcategoriaOpciones.length === 0"
+              (change)="onDetalleSubcategoriaChange($any($event.target).value)"
+            >
+              <option value="">Todas las subcategorias</option>
+              <option
+                *ngFor="let subcategoria of detalleSubcategoriaOpciones"
+                [value]="subcategoria"
+                [selected]="subcategoria === detalleSubcategoria"
+              >
+                {{ subcategoria }}
+              </option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="detalle-reset-button"
+            title="Mostrar todas las categorias y subcategorias"
+            aria-label="Mostrar todas las categorias y subcategorias"
+            [disabled]="!detalleCategoria && !detalleSubcategoria"
+            (click)="resetDetalleCategorias()"
+          >
+            &#8634;
+          </button>
+          <div class="detalle-filter-field">
+            <span class="detalle-filter-label">Estado</span>
+            <div class="estado-filter" role="group" aria-label="Filtrar por estado">
+              <button
+                *ngFor="let opcion of detalleEstadoOpciones"
+                type="button"
+                class="estado-filter-button"
+                [ngClass]="'estado-filter-button--' + opcion.value"
+                [class.active]="detalleEstadoFiltro === opcion.value"
+                [attr.aria-pressed]="detalleEstadoFiltro === opcion.value"
+                (click)="setDetalleEstadoFiltro(opcion.value)"
+              >
+                {{ opcion.label }}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div class="table-wrap merchant-table-wrap">
+        <div class="table-wrap merchant-table-wrap detalle-table-wrap">
           <table>
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Fecha</th>
+                <th>Fecha<br />programada</th>
                 <th>Descripcion</th>
+                <th>Cuota</th>
                 <th>Categoria</th>
                 <th>Metodo</th>
                 <th>Origen</th>
                 <th>Estado</th>
                 <th class="num">Gastado</th>
                 <th class="num">Pagado</th>
-                <th class="num">Intereses pagados</th>
+                <th class="num">Intereses<br />pagados</th>
                 <th class="num">Pendiente</th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let item of report.transactions">
+              <tr *ngIf="detalleCuotas.length === 0">
+                <td colspan="12" class="detalle-empty">
+                  No hay cuotas que coincidan con los filtros seleccionados.
+                </td>
+              </tr>
+              <tr *ngFor="let item of detallePageItems; trackBy: trackCuotaRow">
                 <td>{{ item.transactionId }}</td>
                 <td class="nowrap">{{ formatDate(item.date) }}</td>
-                <td>
-                  {{ item.description }}
-                  <small *ngIf="item.cuotas > 1" class="cuotas-note">{{ item.cuotas }} cuotas</small>
-                </td>
+                <td>{{ item.description }}</td>
+                <td class="nowrap">{{ item.numeroCuota }}/{{ item.totalCuotas }}</td>
                 <td>{{ item.categoryName }}</td>
                 <td>{{ item.paymentMethodName }}</td>
                 <td>{{ item.originLabel }}</td>
@@ -237,15 +304,41 @@
             </tbody>
             <tfoot>
               <tr>
-                <th colspan="7">Total</th>
-                <th class="num">{{ formatCurrency(report.totalAmount) }}</th>
-                <th class="num">{{ formatCurrency(report.paidAmount) }}</th>
-                <th class="num">{{ formatCurrency(report.interestPaid) }}</th>
-                <th class="num">{{ formatCurrency(report.pendingAmount) }}</th>
+                <th colspan="8">Total</th>
+                <th class="num">{{ formatCurrency(detalleTotals.amount) }}</th>
+                <th class="num">{{ formatCurrency(detalleTotals.paidAmount) }}</th>
+                <th class="num">{{ formatCurrency(detalleTotals.interestPaid) }}</th>
+                <th class="num">{{ formatCurrency(detalleTotals.pendingAmount) }}</th>
               </tr>
             </tfoot>
           </table>
         </div>
+
+        <div *ngIf="detalleTotalPages > 1" class="detalle-pagination">
+          <span>
+            Mostrando {{ detallePageStart }}-{{ detallePageEnd }} de {{ detalleCuotas.length }} cuotas
+          </span>
+          <div class="detalle-pagination-controls">
+            <button
+              type="button"
+              class="detalle-page-button"
+              [disabled]="detalleCurrentPage === 1"
+              (click)="changeDetallePage(-1)"
+            >
+              Anterior
+            </button>
+            <span>Pagina {{ detalleCurrentPage }} de {{ detalleTotalPages }}</span>
+            <button
+              type="button"
+              class="detalle-page-button"
+              [disabled]="detalleCurrentPage === detalleTotalPages"
+              (click)="changeDetallePage(1)"
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
+        </ng-container>
       </article>
     </section>
 
