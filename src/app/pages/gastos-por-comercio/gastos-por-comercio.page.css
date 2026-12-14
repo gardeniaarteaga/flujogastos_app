@@ -1,4 +1,4 @@
-/* Estilos base compartidos con gastos-por-categoria.page.css; aqui solo lo propio. */
+/* Estilos base en gastos-por-comercio.base.css; aqui solo lo propio. */
 
 /* Cabecera compacta: solo titulo y periodo, este ultimo en una sola linea. */
 .hero-report {
@@ -347,7 +347,7 @@
 
 /* ------------------------------------------------------------------
    Todo el reporte 1pt mas grande. Los estilos base (compartidos con
-   gastos-por-categoria) no se tocan: aqui se sobreescriben con +1pt,
+   gastos-por-comercio.base.css) no se tocan: aqui se sobreescriben con +1pt,
    acotados a .merchant-report para no afectar otras pantallas.
    ------------------------------------------------------------------ */
 .merchant-report .panel {
@@ -467,4 +467,273 @@
 
 .merchant-report .metric-chip--pagado span {
   color: #18794e;
+}
+
+/* ------------------------------------------------------------------
+   Seccion "Por categoria": lista minimalista categoria > subcategoria.
+   ------------------------------------------------------------------ */
+.cat-list {
+  display: grid;
+  margin-top: 0.75rem;
+  font-size: calc(0.88rem + 1pt);
+}
+
+.cat-list-head,
+.cat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(6.5rem, 1fr)) minmax(5.5rem, 0.8fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+}
+
+.cat-list-head {
+  border-bottom: 2px solid #e2e8f0;
+  color: #475569;
+  font-size: calc(0.76rem + 1pt);
+  font-weight: 800;
+}
+
+.cat-list .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-group {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cat-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: #172033;
+  font: inherit;
+  text-align: left;
+}
+
+button.cat-row {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+button.cat-row:hover {
+  background: #f8fafc;
+}
+
+.cat-subrow {
+  padding-left: 2.1rem;
+  color: #475569;
+  font-size: 0.95em;
+  background: #fbfcfe;
+}
+
+.cat-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.cat-caret {
+  width: 0.9rem;
+  color: #64748b;
+}
+
+.cat-name-text small {
+  display: block;
+  color: #94a3b8;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+.cat-share {
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+}
+
+.cat-bar {
+  display: block;
+  width: 100%;
+  max-width: 5rem;
+  height: 0.3rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.cat-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2457b8;
+}
+
+@media (max-width: 760px) {
+  .cat-list-head,
+  .cat-row {
+    grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(5.5rem, 1fr));
+  }
+
+  /* En celular solo categoria, gastado y pendiente. */
+  .cat-list-head > :nth-child(3),
+  .cat-list-head > :nth-child(5),
+  .cat-row > :nth-child(3),
+  .cat-row > :nth-child(5) {
+    display: none;
+  }
+}
+
+.cat-empty {
+  margin: 0;
+  padding: 1rem;
+  color: #64748b;
+  text-align: center;
+}
+
+/* Totales de la seccion "Por categoria" segun sus filtros. */
+.cat-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.cat-total {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #e2e8f0;
+  border-left-width: 3px;
+  border-radius: 0.65rem;
+  background: #ffffff;
+}
+
+.cat-total span {
+  font-size: calc(0.74rem + 1pt);
+  font-weight: 800;
+}
+
+.cat-total strong {
+  color: #172033;
+  font-size: calc(1rem + 1pt);
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-total--gastado {
+  border-left-color: #c2410c;
+}
+
+.cat-total--gastado span {
+  color: #c2410c;
+}
+
+.cat-total--pagado {
+  border-left-color: #18794e;
+}
+
+.cat-total--pagado span {
+  color: #18794e;
+}
+
+.cat-total--pendiente {
+  border-left-color: #d97706;
+}
+
+.cat-total--pendiente span {
+  color: #b45309;
+}
+
+.cat-total--intereses {
+  border-left-color: #7c3aed;
+}
+
+.cat-total--intereses span {
+  color: #7c3aed;
+}
+
+@media (max-width: 760px) {
+  .cat-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Separacion visual: la seccion "Por categoria" es independiente de lo de arriba. */
+.cat-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.9rem 0 0.1rem;
+  color: #6d28d9;
+  font-size: calc(0.72rem + 1pt);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cat-section-divider::before,
+.cat-section-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 2px dashed #c4b5fd;
+}
+
+.merchant-report .cat-section {
+  border: 1px solid #ddd6fe;
+  border-left: 5px solid #7c3aed;
+  background: linear-gradient(180deg, #faf7ff 0%, #ffffff 120px);
+}
+
+.merchant-report .cat-section .panel-kicker {
+  color: #6d28d9;
+  background: #ede9fe;
+}
+
+.cat-section-note {
+  margin: 0.2rem 0 0;
+  color: #7c6f9b;
+  font-size: calc(0.78rem + 1pt);
+  font-weight: 500;
+}
+
+/* Cada columna de montos con el color de su total (Gastado, Pagado, Pendiente). */
+.cat-list-head > :nth-child(2),
+.cat-row > :nth-child(2) {
+  color: #c2410c;
+}
+
+.cat-list-head > :nth-child(3),
+.cat-row > :nth-child(3) {
+  color: #18794e;
+}
+
+.cat-list-head > :nth-child(4),
+.cat-row > :nth-child(4) {
+  color: #b45309;
+}
+
+/* Subcategorias: mismo color pero mas suave, para diferenciarlas de la categoria. */
+.cat-subrow > :nth-child(2),
+.cat-subrow > :nth-child(3),
+.cat-subrow > :nth-child(4) {
+  opacity: 0.8;
+}
+
+/* Seccion "Por categoria": +1pt adicional en tabla y totales. */
+.cat-list {
+  font-size: calc(0.88rem + 2pt);
+}
+
+.cat-list-head {
+  font-size: calc(0.76rem + 2pt);
+}
+
+.cat-total span {
+  font-size: calc(0.74rem + 2pt);
+}
+
+.cat-total strong {
+  font-size: calc(1rem + 2pt);
 }

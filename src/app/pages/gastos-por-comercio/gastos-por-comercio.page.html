@@ -12,7 +12,7 @@
 
     <section class="hero-report panel">
       <div class="hero-copy">
-        <h2>Gasto por comercio</h2>
+        <h2>Reporte de Gastos</h2>
       </div>
 
       <div class="hero-score">
@@ -340,11 +340,153 @@
         </div>
         </ng-container>
       </article>
+
+      <!-- Gasto por categoria y subcategoria (colapsado por defecto, independiente del resto) -->
+      <div class="cat-section-divider" role="separator">
+        <span>Analisis independiente</span>
+      </div>
+
+      <article class="panel cat-section">
+        <button
+          type="button"
+          class="panel-heading detalle-toggle"
+          [attr.aria-expanded]="categoriasExpanded"
+          (click)="toggleCategorias()"
+        >
+          <div>
+            <span class="panel-kicker">Por categoria</span>
+            <h3>Gasto por categoria y subcategoria</h3>
+            <p class="cat-section-note">Con sus propios filtros: no cambia ni depende de los filtros de detalle.</p>
+          </div>
+          <div class="detalle-heading-actions">
+            <span class="score-chip">{{ categoryBreakdownFiltrado.length }} categorias</span>
+            <span class="detalle-chevron" aria-hidden="true">{{ categoriasExpanded ? '&#9650;' : '&#9660;' }}</span>
+          </div>
+        </button>
+
+        <div *ngIf="categoriasExpanded" class="detalle-filters">
+          <label class="field detalle-filter-field">
+            <span>Categoria</span>
+            <select
+              [value]="seccionCategoria"
+              (change)="onSeccionCategoriaChange($any($event.target).value)"
+            >
+              <option value="">Todas las categorias</option>
+              <option
+                *ngFor="let categoria of seccionCategoriaOpciones"
+                [value]="categoria"
+                [selected]="categoria === seccionCategoria"
+              >
+                {{ categoria }}
+              </option>
+            </select>
+          </label>
+          <label class="field detalle-filter-field">
+            <span>Subcategoria</span>
+            <select
+              [value]="seccionSubcategoria"
+              [disabled]="seccionSubcategoriaOpciones.length === 0"
+              (change)="onSeccionSubcategoriaChange($any($event.target).value)"
+            >
+              <option value="">Todas las subcategorias</option>
+              <option
+                *ngFor="let subcategoria of seccionSubcategoriaOpciones"
+                [value]="subcategoria"
+                [selected]="subcategoria === seccionSubcategoria"
+              >
+                {{ subcategoria }}
+              </option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="detalle-reset-button"
+            title="Mostrar todas las categorias y subcategorias"
+            aria-label="Mostrar todas las categorias y subcategorias"
+            [disabled]="!seccionCategoria && !seccionSubcategoria"
+            (click)="resetSeccionCategorias()"
+          >
+            &#8634;
+          </button>
+        </div>
+
+        <div *ngIf="categoriasExpanded" class="cat-totals">
+          <div class="cat-total cat-total--gastado">
+            <span>Gastado</span>
+            <strong>{{ formatCurrency(seccionTotales.gastado) }}</strong>
+          </div>
+          <div class="cat-total cat-total--pagado">
+            <span>Pagado</span>
+            <strong>{{ formatCurrency(seccionTotales.pagado) }}</strong>
+          </div>
+          <div class="cat-total cat-total--pendiente">
+            <span>Pendiente</span>
+            <strong>{{ formatCurrency(seccionTotales.pendiente) }}</strong>
+          </div>
+          <div class="cat-total cat-total--intereses">
+            <span>Intereses</span>
+            <strong>{{ formatCurrency(seccionTotales.intereses) }}</strong>
+          </div>
+        </div>
+
+        <div *ngIf="categoriasExpanded" class="cat-list">
+          <div class="cat-list-head">
+            <span>Categoria</span>
+            <span class="num">Gastado</span>
+            <span class="num">Pagado</span>
+            <span class="num">Pendiente</span>
+            <span class="num">%</span>
+          </div>
+
+          <p *ngIf="categoryBreakdownFiltrado.length === 0" class="cat-empty">
+            No hay gastos para la categoria seleccionada.
+          </p>
+
+          <div *ngFor="let categoria of categoryBreakdownFiltrado" class="cat-group">
+            <button
+              type="button"
+              class="cat-row"
+              [attr.aria-expanded]="isCategoriaAbierta(categoria.name)"
+              (click)="toggleCategoria(categoria.name)"
+            >
+              <span class="cat-name">
+                <span class="cat-caret" aria-hidden="true">{{ isCategoriaAbierta(categoria.name) ? '&#9662;' : '&#9656;' }}</span>
+                <span class="cat-name-text">
+                  {{ categoria.name }}
+                  <small>{{ categoria.count }} {{ categoria.count === 1 ? 'transaccion' : 'transacciones' }}</small>
+                </span>
+              </span>
+              <span class="num">{{ formatCurrency(categoria.amount) }}</span>
+              <span class="num">{{ formatCurrency(categoria.paidAmount) }}</span>
+              <span class="num">{{ formatCurrency(categoria.pendingAmount) }}</span>
+              <span class="num cat-share">
+                {{ formatPercent(categoria.share) }}
+                <span class="cat-bar"><span [style.width.%]="categoria.share * 100"></span></span>
+              </span>
+            </button>
+
+            <ng-container *ngIf="isCategoriaAbierta(categoria.name)">
+              <div *ngFor="let sub of categoria.subcategories" class="cat-row cat-subrow">
+                <span class="cat-name">
+                  <span class="cat-name-text">
+                    {{ sub.name }}
+                    <small>{{ sub.count }} {{ sub.count === 1 ? 'transaccion' : 'transacciones' }}</small>
+                  </span>
+                </span>
+                <span class="num">{{ formatCurrency(sub.amount) }}</span>
+                <span class="num">{{ formatCurrency(sub.paidAmount) }}</span>
+                <span class="num">{{ formatCurrency(sub.pendingAmount) }}</span>
+                <span class="num">{{ formatPercent(sub.share) }}</span>
+              </div>
+            </ng-container>
+          </div>
+        </div>
+      </article>
     </section>
 
     <ng-template #loadingOrEmpty>
       <section class="panel state-panel">
-        <strong>{{ loading ? 'Construyendo reporte de gastos por comercio...' : 'Sin gastos para esta busqueda.' }}</strong>
+        <strong>{{ loading ? 'Construyendo reporte de gastos...' : 'Sin gastos para esta busqueda.' }}</strong>
         <p>
           {{
             loading

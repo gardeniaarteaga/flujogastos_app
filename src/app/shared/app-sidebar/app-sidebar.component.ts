@@ -47,7 +47,6 @@ const OTHER_MAINTENANCE_ROUTES = [
 
 const REPORTES_ROUTES = [
   '/reportes/analisis-financiero',
-  '/reportes/gastos-por-categoria',
   '/reportes/gastos-por-comercio',
   '/reportes/plan-deudas',
   '/reportes/resumen-anual',

@@ -116,6 +116,24 @@ interface MerchantCuotaRow {
 type DetalleEstadoFiltro = 'todo' | 'pendiente' | 'pagado';
 
 /** Totales de las cuotas filtradas, para las tarjetas KPI y el avance de pago. */
+/** Totales de una categoria o subcategoria para la seccion "Por categoria". */
+interface CategoryTotals {
+  name: string;
+  amount: number;
+  paidAmount: number;
+  pendingAmount: number;
+  /** Intereses (pagados y pendientes). */
+  interest: number;
+  /** Cantidad de transacciones distintas. */
+  count: number;
+  /** Participacion sobre el total gastado del reporte (0..1). */
+  share: number;
+}
+
+interface CategoryBreakdown extends CategoryTotals {
+  subcategories: CategoryTotals[];
+}
+
 interface FilteredSummary {
   gastado: number;
   intereses: number;
@@ -162,7 +180,7 @@ interface MerchantReport {
   imports: [ReactiveFormsModule, NgIf, NgFor, NgClass, SessionStripComponent, AppSidebarComponent],
   templateUrl: './gastos-por-comercio.page.html',
   styleUrls: [
-    '../gastos-por-categoria/gastos-por-categoria.page.css',
+    './gastos-por-comercio.base.css',
     './gastos-por-comercio.page.css',
   ],
 })
@@ -225,6 +243,13 @@ export class GastosPorComercioPage implements OnInit {
   private formasPago: CatalogoFormaPago[] = [];
   private participantes: CatalogoParticipante[] = [];
   private records: MerchantExpenseRecord[] = [];
+  /** Seccion "Por categoria": arranca colapsada; dentro, cada categoria se despliega aparte. */
+  categoriasExpanded = false;
+  private categoriasAbiertas = new Set<string>();
+  /** Filtros propios de la seccion "Por categoria" ('' = todas). */
+  seccionCategoria = '';
+  seccionSubcategoria = '';
+  private categoryBreakdownCache: { report: MerchantReport; rows: CategoryBreakdown[] } | null = null;
   private detalleCuotasCache: { report: MerchantReport; key: string; rows: MerchantCuotaRow[] } | null =
     null;
   private filteredSummaryCache: { rows: MerchantCuotaRow[]; summary: FilteredSummary } | null = null;
@@ -388,6 +413,141 @@ export class GastosPorComercioPage implements OnInit {
     this.cdr.markForCheck();
   }
 
+  /**
+   * Gasto por categoria y subcategoria del periodo (y del comercio elegido, si hay uno),
+   * sumando las cuotas del usuario. Ordenado de mayor a menor gasto.
+   */
+  get categoryBreakdown(): CategoryBreakdown[] {
+    if (this.categoryBreakdownCache?.report === this.report) {
+      return this.categoryBreakdownCache.rows;
+    }
+
+    const rows = this.report.transactions.flatMap((record) => record.cuotaRows);
+    const total = rows.reduce((sum, row) => sum + row.amount, 0);
+
+    const buildTotals = (name: string, items: MerchantCuotaRow[]): CategoryTotals => {
+      const amount = this.roundMoney(items.reduce((sum, row) => sum + row.amount, 0));
+      return {
+        name,
+        amount,
+        paidAmount: this.roundMoney(items.reduce((sum, row) => sum + row.paidAmount, 0)),
+        pendingAmount: this.roundMoney(items.reduce((sum, row) => sum + row.pendingAmount, 0)),
+        interest: this.roundMoney(
+          items.reduce((sum, row) => sum + row.interestPaid + row.interestPending, 0),
+        ),
+        count: new Set(items.map((row) => row.transactionId)).size,
+        share: total > 0 ? amount / total : 0,
+      };
+    };
+
+    const groupBy = (items: MerchantCuotaRow[], key: (row: MerchantCuotaRow) => string) => {
+      const groups = new Map<string, MerchantCuotaRow[]>();
+      for (const row of items) {
+        const groupKey = key(row);
+        groups.set(groupKey, [...(groups.get(groupKey) ?? []), row]);
+      }
+      return groups;
+    };
+
+    const breakdown = Array.from(groupBy(rows, (row) => row.mainCategoryName))
+      .map(([categoria, items]) => ({
+        ...buildTotals(categoria, items),
+        subcategories: Array.from(groupBy(items, (row) => row.subcategoryName || 'Sin subcategoria'))
+          .map(([subcategoria, subItems]) => buildTotals(subcategoria, subItems))
+          .sort((a, b) => b.amount - a.amount),
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    this.categoryBreakdownCache = { report: this.report, rows: breakdown };
+    return breakdown;
+  }
+
+  /** Lista de la seccion "Por categoria" aplicando sus propios filtros de categoria/subcategoria. */
+  get categoryBreakdownFiltrado(): CategoryBreakdown[] {
+    const categoria = this.seccionCategoria;
+    const subcategoria = this.seccionSubcategoria;
+
+    return this.categoryBreakdown
+      .filter((item) => !categoria || item.name === categoria)
+      .flatMap((item) => {
+        if (!subcategoria) {
+          return [item];
+        }
+        const sub = item.subcategories.find((s) => s.name === subcategoria);
+        // Con subcategoria elegida, la fila de la categoria muestra solo lo de esa subcategoria.
+        return sub ? [{ ...sub, name: item.name, subcategories: [sub] }] : [];
+      });
+  }
+
+  /** Totales de la seccion "Por categoria" segun sus filtros. */
+  get seccionTotales(): { gastado: number; pagado: number; pendiente: number; intereses: number } {
+    const items = this.categoryBreakdownFiltrado;
+    const sum = (pick: (item: CategoryBreakdown) => number) =>
+      this.roundMoney(items.reduce((total, item) => total + pick(item), 0));
+    return {
+      gastado: sum((item) => item.amount),
+      pagado: sum((item) => item.paidAmount),
+      pendiente: sum((item) => item.pendingAmount),
+      intereses: sum((item) => item.interest),
+    };
+  }
+
+  get seccionCategoriaOpciones(): string[] {
+    return this.categoryBreakdown.map((item) => item.name).sort((a, b) =>
+      a.localeCompare(b, 'es', { sensitivity: 'base' }),
+    );
+  }
+
+  get seccionSubcategoriaOpciones(): string[] {
+    return this.uniqueSorted(
+      this.categoryBreakdown
+        .filter((item) => !this.seccionCategoria || item.name === this.seccionCategoria)
+        .flatMap((item) => item.subcategories.map((sub) => sub.name)),
+    );
+  }
+
+  onSeccionCategoriaChange(value: string): void {
+    this.seccionCategoria = value;
+    this.seccionSubcategoria = '';
+    // Al elegir una categoria se despliegan sus subcategorias.
+    if (value) {
+      this.categoriasAbiertas.add(value);
+    }
+    this.cdr.markForCheck();
+  }
+
+  onSeccionSubcategoriaChange(value: string): void {
+    this.seccionSubcategoria = value;
+    if (value) {
+      this.categoryBreakdownFiltrado.forEach((item) => this.categoriasAbiertas.add(item.name));
+    }
+    this.cdr.markForCheck();
+  }
+
+  resetSeccionCategorias(): void {
+    this.seccionCategoria = '';
+    this.seccionSubcategoria = '';
+    this.cdr.markForCheck();
+  }
+
+  toggleCategorias(): void {
+    this.categoriasExpanded = !this.categoriasExpanded;
+    this.cdr.markForCheck();
+  }
+
+  isCategoriaAbierta(name: string): boolean {
+    return this.categoriasAbiertas.has(name);
+  }
+
+  toggleCategoria(name: string): void {
+    if (this.categoriasAbiertas.has(name)) {
+      this.categoriasAbiertas.delete(name);
+    } else {
+      this.categoriasAbiertas.add(name);
+    }
+    this.cdr.markForCheck();
+  }
+
   toggleCoincidencias(): void {
     this.coincidenciasExpanded = !this.coincidenciasExpanded;
     this.cdr.markForCheck();
@@ -428,6 +588,16 @@ export class GastosPorComercioPage implements OnInit {
       !this.detalleSubcategoriaOpciones.includes(this.detalleSubcategoria)
     ) {
       this.detalleSubcategoria = '';
+    }
+    // Igual para los filtros de la seccion "Por categoria".
+    if (this.seccionCategoria && !this.seccionCategoriaOpciones.includes(this.seccionCategoria)) {
+      this.seccionCategoria = '';
+    }
+    if (
+      this.seccionSubcategoria &&
+      !this.seccionSubcategoriaOpciones.includes(this.seccionSubcategoria)
+    ) {
+      this.seccionSubcategoria = '';
     }
   }
 
@@ -490,7 +660,7 @@ export class GastosPorComercioPage implements OnInit {
     } catch {
       this.records = [];
       this.report = this.createEmptyReport();
-      this.errorMessage = 'No se pudo construir el reporte de gastos por comercio.';
+      this.errorMessage = 'No se pudo construir el reporte de gastos.';
     } finally {
       this.loading = false;
       this.cdr.markForCheck();
@@ -667,7 +837,7 @@ export class GastosPorComercioPage implements OnInit {
   /**
    * Un registro por transaccion de gasto (no ingresos, no anuladas). El monto es la
    * suma de las cuotas que le tocan al usuario logueado, fechado con la fecha de la
-   * transaccion (fecha de compra), igual que el reporte de gastos por categoria.
+   * transaccion (fecha de compra).
    */
   private buildRecords(transacciones: TransaccionListado[]): MerchantExpenseRecord[] {
     const formsById = new Map(this.formasPago.map((item) => [item.id_forma, item]));
@@ -809,7 +979,7 @@ export class GastosPorComercioPage implements OnInit {
     interestPending: number;
     pendingDebt: number;
   } {
-    // Misma regla que el reporte de gastos por categoria.
+    // Regla de montos por cuota (intereses incluidos en lo pagado cuando aplica).
     const baseAmount = Math.max(0, this.normalizeAmount(detail.monto));
     const amountPaid = Math.max(0, this.normalizeAmount(detail.monto_pagado));
     const interestPaid = Math.max(0, this.normalizeAmount(detail.interes_pagado));
