@@ -6360,6 +6360,19 @@ export class ListadoTransaccionesPage implements OnInit {
     ).length;
   }
 
+  /** Total del participante: suma de montos de sus cuotas mas sus intereses. */
+  getDetailSectionTotal(seccion: DetailParticipantSection): number {
+    const total = seccion.cuotas.reduce(
+      (acc, detalle) =>
+        acc +
+        (Number(detalle.monto) || 0) +
+        (Number(detalle.interes_pagado) || 0) +
+        (Number(detalle.interes_pendiente) || 0),
+      0,
+    );
+    return Math.round(total * 100) / 100;
+  }
+
   trackDetailSection(_index: number, seccion: DetailParticipantSection): number {
     return seccion.id_participante;
   }

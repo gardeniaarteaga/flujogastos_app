@@ -2629,6 +2629,9 @@
                   {{ seccion.cuotas.length }} {{ seccion.cuotas.length === 1 ? 'cuota' : 'cuotas' }}
                   &middot; {{ getDetailSectionPagadas(seccion) }} pagadas
                 </span>
+                <span style="color:#2457b8;font-size:.82rem;font-weight:700;">
+                  Total: ${{ getDetailSectionTotal(seccion) | number: '1.2-2' }}
+                </span>
                 <span
                   *ngIf="detailModalTransaccion.es_propietario && !seccion.esTitular && getNotaVisibleParticipante(detailModalTransaccion, seccion.id_participante) as notaParticipante"
                   style="flex-basis:100%;font-size:.8rem;color:#6b7c93;font-style:italic;font-weight:400;"
