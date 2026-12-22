@@ -63,6 +63,7 @@ type ParticipanteDetalleForm = FormGroup<{
   porcentaje: FormControl<number | null>;
   monto: FormControl<number | null>;
   id_metodo_pago: FormControl<number | null>;
+  nota: FormControl<string | null>;
   cuotas: FormArray<CuotaMontoForm>;
 }>;
 
@@ -97,6 +98,7 @@ interface CreateTransaccionPayload {
     cuotas: CuotaPayload[];
     id_metodo_pago?: number;
     primera_cuota_pagada?: boolean;
+    nota?: string | null;
   }>;
 }
 
@@ -1109,6 +1111,7 @@ export class IngresoTransaccionesPage implements OnInit {
           this.maxTwoDecimalsValidator(),
         ]),
         id_metodo_pago: this.fb.control<number | null>(null),
+        nota: this.fb.control<string | null>(null),
         cuotas: this.createCuotasArray(titularMontoInicial, 1),
       }),
     );
@@ -1164,6 +1167,7 @@ export class IngresoTransaccionesPage implements OnInit {
       id_metodo_pago: this.fb.control<number | null>(
         this.transaccionForm.controls.forma_pago.value,
       ),
+      nota: this.fb.control<string | null>(null, [Validators.maxLength(75)]),
       cuotas: this.createCuotasArray(0, 1),
     });
 
@@ -1325,6 +1329,28 @@ export class IngresoTransaccionesPage implements OnInit {
     const control = this.getCuotasArray(group).at(cuotaIndex)?.controls.fecha_programada;
 
     return this.normalizeDateInputValue(control?.value ?? '') ?? '';
+  }
+
+  /** Grupos de participante con el campo de nota desplegado con el boton "+". */
+  private readonly notaParticipanteAbierta = new WeakSet<ParticipanteDetalleForm>();
+
+  isNotaParticipanteVisible(group: ParticipanteDetalleForm): boolean {
+    if (group.controls.es_titular.value) {
+      return false;
+    }
+
+    return this.notaParticipanteAbierta.has(group) || Boolean(group.controls.nota.value?.trim());
+  }
+
+  /** "+" muestra el campo de nota; "-" lo oculta y deja la nota en null. */
+  toggleNotaParticipante(group: ParticipanteDetalleForm): void {
+    if (this.isNotaParticipanteVisible(group)) {
+      this.notaParticipanteAbierta.delete(group);
+      group.controls.nota.setValue(null);
+      return;
+    }
+
+    this.notaParticipanteAbierta.add(group);
   }
 
   removeParticipanteDetalle(index: number): void {
@@ -1496,6 +1522,7 @@ export class IngresoTransaccionesPage implements OnInit {
             id_metodo_pago: group.controls.id_metodo_pago.value,
             primera_cuota_pagada:
               this.isCuotasMixtasActive && Boolean(group.controls.primera_cuota_pagada.value),
+            nota: group.controls.nota.value?.trim() || null,
           }))
       : [];
     const hasAdditionalParticipants = participantesDetalle.length > 0;
@@ -1614,12 +1641,17 @@ export class IngresoTransaccionesPage implements OnInit {
           cuotas: typeof detalle.cuotas;
           id_metodo_pago?: number;
           primera_cuota_pagada?: boolean;
+          nota?: string;
         } = {
           id_participante: detalle.id_participante as number,
           monto: Number(detalle.monto),
           cantidad_cuotas: Number(detalle.cantidad_cuotas),
           cuotas: detalle.cuotas,
         };
+        // Sin nota no se envia: el backend la guarda como null.
+        if (detalle.nota) {
+          item.nota = detalle.nota;
+        }
         const participanteMetodo = detalle.id_metodo_pago;
         if (participanteMetodo && participanteMetodo !== titularMetodoPagoId) {
           item.id_metodo_pago = participanteMetodo;

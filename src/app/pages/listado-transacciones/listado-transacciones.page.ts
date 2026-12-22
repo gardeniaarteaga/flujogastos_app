@@ -96,6 +96,7 @@ type ParticipanteDetalleForm = FormGroup<{
   porcentaje: FormControl<number | null>;
   monto: FormControl<number | null>;
   id_metodo_pago: FormControl<number | null>;
+  nota: FormControl<string | null>;
   cuotas: FormArray<CuotaMontoForm>;
 }>;
 
@@ -141,6 +142,7 @@ interface ParticipanteDetalleListado {
   id_estado: number;
   nombre_estado: string | null;
   id_referencia_banco: string | null;
+  nota?: string | null;
   fecha_creacion: string;
   es_titular: boolean;
 }
@@ -237,6 +239,7 @@ interface UpdateTransaccionPayload {
     cuotas: CuotaPayload[];
     id_metodo_pago?: number;
     primera_cuota_pagada?: boolean;
+    nota?: string | null;
   }>;
 }
 
@@ -2875,6 +2878,7 @@ export class ListadoTransaccionesPage implements OnInit {
       id_metodo_pago: this.fb.control<number | null>(
         titular.id_metodo_pago.value ?? this.transaccionForm.controls.forma_pago.value,
       ),
+      nota: this.fb.control<string | null>(null, [Validators.maxLength(75)]),
       cuotas: this.createCuotasArray(
         cuotasTitular,
         this.getGroupMontoTarget(titularGroup),
@@ -4558,6 +4562,15 @@ export class ListadoTransaccionesPage implements OnInit {
             transaccion.id_metodo_pago,
           ),
         ),
+        // La nota se repite en todas las cuotas del participante; el titular no tiene.
+        nota: this.fb.control<string | null>(
+          detalle.es_titular
+            ? null
+            : (detalles.find(
+                (item) => item.id_participante === detalle.id_participante && item.nota,
+              )?.nota ?? null),
+          [Validators.maxLength(75)],
+        ),
         cuotas: this.createCuotasArray(cuotasParticipante, detalle.monto, detalle.total_cuotas),
       }));
 
@@ -4766,6 +4779,7 @@ export class ListadoTransaccionesPage implements OnInit {
           this.getEditorParticipanteMontoValidators(true),
         ),
         id_metodo_pago: this.fb.control<number | null>(null),
+        nota: this.fb.control<string | null>(null),
         cuotas: this.createCuotasArray(undefined, titularMontoInicial, 1),
       })),
     );
@@ -4821,6 +4835,7 @@ export class ListadoTransaccionesPage implements OnInit {
       id_metodo_pago: this.fb.control<number | null>(
         this.transaccionForm.controls.forma_pago.value,
       ),
+      nota: this.fb.control<string | null>(null, [Validators.maxLength(75)]),
       cuotas: this.createCuotasArray(undefined, 0, cuotasTitularIniciales),
     }));
 
@@ -4834,6 +4849,74 @@ export class ListadoTransaccionesPage implements OnInit {
     }
 
     this.syncCalculatedExpenseMontoForEdit();
+  }
+
+  /** Grupos de participante con el campo de nota desplegado con el boton "+". */
+  private readonly notaParticipanteAbierta = new WeakSet<ParticipanteDetalleForm>();
+
+  isNotaParticipanteVisible(group: ParticipanteDetalleForm): boolean {
+    if (group.controls.es_titular.value) {
+      return false;
+    }
+
+    return this.notaParticipanteAbierta.has(group) || Boolean(group.controls.nota.value?.trim());
+  }
+
+  /** "+" muestra el campo de nota; "-" lo oculta y deja la nota en null. */
+  toggleNotaParticipante(group: ParticipanteDetalleForm): void {
+    if (this.isNotaParticipanteVisible(group)) {
+      this.notaParticipanteAbierta.delete(group);
+      group.controls.nota.setValue(null);
+      return;
+    }
+
+    this.notaParticipanteAbierta.add(group);
+  }
+
+  /**
+   * Nota que se muestra para una cuota: la del participante o, si es null, la de la
+   * transaccion (titular). Solo es visual: en la tabla la nota del participante sigue null.
+   */
+  getNotaVisibleDetalle(
+    transaccion: Pick<TransaccionListado, 'comentario'> | null | undefined,
+    detalle?: Pick<ParticipanteDetalleListado, 'nota'> | null,
+  ): string | null {
+    return detalle?.nota?.trim() || transaccion?.comentario?.trim() || null;
+  }
+
+  /**
+   * Nota propia de un participante dentro de una transaccion (sin respaldo a la del
+   * titular): se usa en las secciones por participante de los modales.
+   */
+  getNotaVisibleParticipante(
+    transaccion: TransaccionListado | null | undefined,
+    idParticipante: number,
+  ): string | null {
+    const detalleConNota = (transaccion?.participantes_detalle ?? []).find(
+      (detalle) => detalle.id_participante === idParticipante && detalle.nota?.trim(),
+    );
+
+    return detalleConNota?.nota?.trim() || null;
+  }
+
+  /**
+   * Nota del encabezado de los modales (detalle, edicion y pago): la del participante
+   * del usuario logueado; si no tiene, la del titular (comentario de la transaccion).
+   */
+  getNotaEncabezadoModal(transaccion: TransaccionListado | null | undefined): string | null {
+    if (!transaccion) {
+      return null;
+    }
+
+    const esPropietario = Boolean(transaccion.es_propietario);
+    const detalleConNota = (transaccion.participantes_detalle ?? []).find(
+      (detalle) =>
+        !detalle.es_titular &&
+        detalle.nota?.trim() &&
+        this.isDetalleDelUsuarioLogueado(detalle, esPropietario),
+    );
+
+    return this.getNotaVisibleDetalle(transaccion, detalleConNota);
   }
 
   removeParticipanteDetalle(index: number): void {
@@ -5156,6 +5239,7 @@ export class ListadoTransaccionesPage implements OnInit {
             id_metodo_pago: group.controls.id_metodo_pago.value,
             primera_cuota_pagada:
               this.isCuotasMixtasActive && Boolean(group.controls.primera_cuota_pagada.value),
+            nota: group.controls.nota.value?.trim() || null,
           }))
       : [];
     const hasAdditionalParticipants = participantesDetalle.length > 0;
@@ -5275,11 +5359,14 @@ export class ListadoTransaccionesPage implements OnInit {
           cuotas: typeof detalle.cuotas;
           id_metodo_pago?: number;
           primera_cuota_pagada?: boolean;
+          nota: string | null;
         } = {
           id_participante: detalle.id_participante as number,
           monto: Number(detalle.monto),
           cantidad_cuotas: Number(detalle.cantidad_cuotas),
           cuotas: detalle.cuotas,
+          // Siempre se envia: null limpia la nota (se repite en todas las cuotas).
+          nota: detalle.nota,
         };
         const participanteMetodo = detalle.id_metodo_pago;
         if (participanteMetodo && participanteMetodo !== titularMetodoPagoId) {

@@ -456,15 +456,15 @@
                       <div style="display:flex;align-items:center;gap:.3rem;min-width:0;">
                         <span
                           style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-                          (mouseenter)="showNotaTooltip(row.transaccionData.comentario, $event)"
+                          (mouseenter)="showNotaTooltip(row.nota, $event)"
                           (mousemove)="moveNotaTooltip($event)"
                           (mouseleave)="hideNotaTooltip()"
                         >{{ row.descripcion }}</span>
                         <span
-                          *ngIf="row.transaccionData.comentario"
+                          *ngIf="row.nota"
                           class="nota-indicator-button"
                           aria-hidden="true"
-                          (mouseenter)="showNotaTooltip(row.transaccionData.comentario, $event)"
+                          (mouseenter)="showNotaTooltip(row.nota, $event)"
                           (mousemove)="moveNotaTooltip($event)"
                           (mouseleave)="hideNotaTooltip()"
                         >

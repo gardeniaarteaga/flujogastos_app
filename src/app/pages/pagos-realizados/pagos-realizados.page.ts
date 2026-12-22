@@ -40,6 +40,7 @@ interface ParticipanteDetalleListado {
   nombre_forma_pago: string | null;
   id_estado: number;
   nombre_estado: string | null;
+  nota?: string | null;
   fecha_creacion: string;
   es_titular: boolean;
 }
@@ -105,6 +106,8 @@ interface PagoRealizadoRow {
   estadoNombre: string;
   estadoKey: EstadoReportePago;
   isVencido: boolean;
+  /** Nota del participante o, si es null, la de la transaccion (solo visual). */
+  nota: string | null;
   transaccionData: TransaccionListado;
 }
 
@@ -1318,6 +1321,7 @@ export class PagosRealizadosPage implements OnInit {
       estadoNombre: this.resolveEstadoNombre(detalle, estadoKey),
       estadoKey,
       isVencido,
+      nota: detalle.nota?.trim() || transaccion.comentario?.trim() || null,
       transaccionData: transaccion,
     };
   }

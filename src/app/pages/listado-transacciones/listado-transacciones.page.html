@@ -789,15 +789,15 @@
                     <div style="display:flex;align-items:center;gap:.3rem;min-width:0;">
                       <span
                         style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-                        (mouseenter)="showNotaTooltip(transaccion.comentario, $event)"
+                        (mouseenter)="showNotaTooltip(getNotaEncabezadoModal(transaccion), $event)"
                         (mousemove)="moveNotaTooltip($event)"
                         (mouseleave)="hideNotaTooltip()"
                       >{{ getTransaccionTitle(transaccion) }}</span>
                       <span
-                        *ngIf="transaccion.comentario"
+                        *ngIf="getNotaEncabezadoModal(transaccion)"
                         class="nota-indicator-button"
                         aria-hidden="true"
-                        (mouseenter)="showNotaTooltip(transaccion.comentario, $event)"
+                        (mouseenter)="showNotaTooltip(getNotaEncabezadoModal(transaccion), $event)"
                         (mousemove)="moveNotaTooltip($event)"
                         (mouseleave)="hideNotaTooltip()"
                       >
@@ -1202,15 +1202,15 @@
                       <div style="display:flex;align-items:center;gap:.3rem;min-width:0;">
                         <strong
                           style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-                          (mouseenter)="showNotaTooltip(row.transaccion.comentario, $event)"
+                          (mouseenter)="showNotaTooltip(getNotaVisibleDetalle(row.transaccion, row.detalle), $event)"
                           (mousemove)="moveNotaTooltip($event)"
                           (mouseleave)="hideNotaTooltip()"
                         >{{ row.quickPayTitle }}</strong>
                         <span
-                          *ngIf="row.transaccion.comentario"
+                          *ngIf="getNotaVisibleDetalle(row.transaccion, row.detalle)"
                           class="nota-indicator-button"
                           aria-hidden="true"
-                          (mouseenter)="showNotaTooltip(row.transaccion.comentario, $event)"
+                          (mouseenter)="showNotaTooltip(getNotaVisibleDetalle(row.transaccion, row.detalle), $event)"
                           (mousemove)="moveNotaTooltip($event)"
                           (mouseleave)="hideNotaTooltip()"
                         >
@@ -1383,7 +1383,7 @@
                 / {{ selectedTransaccion.nombre_subcategoria }}
               </span>
             </p>
-            <p *ngIf="selectedTransaccion.comentario" style="margin:.25rem 0 0;font-size:.8rem;color:#6b7c93;font-style:italic;">{{ selectedTransaccion.comentario }}</p>
+            <p *ngIf="getNotaEncabezadoModal(selectedTransaccion) as notaEncabezado" style="margin:.25rem 0 0;font-size:.8rem;color:#6b7c93;font-style:italic;">{{ notaEncabezado }}</p>
           </div>
           <div class="header-actions">
             <span class="pill">
@@ -1729,12 +1729,39 @@
                     <button
                       *ngIf="!participanteGroup.controls.es_titular.value"
                       type="button"
+                      class="secondary-button table-button participant-nota-toggle"
+                      style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;"
+                      [attr.aria-expanded]="isNotaParticipanteVisible(participanteGroup)"
+                      [title]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
+                      [attr.aria-label]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
+                      (click)="toggleNotaParticipante(participanteGroup)"
+                    >
+                      {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }}
+                    </button>
+
+                    <button
+                      *ngIf="!participanteGroup.controls.es_titular.value"
+                      type="button"
                       class="secondary-button table-button zero-balance-participant-remove"
                       [disabled]="hasAppliedPagosInEditor"
                       (click)="removeParticipanteDetalle(participantesDetalleArray.controls.indexOf(participanteGroup))"
                     >
                       Quitar
                     </button>
+
+                    <div
+                      *ngIf="isNotaParticipanteVisible(participanteGroup)"
+                      class="field participant-nota-field"
+                      style="grid-column:1 / -1;margin-top:.6rem;"
+                    >
+                      <label [for]="'zero_participante_nota_' + i">Nota del participante <span style="font-weight:400;color:#9aa8b5;">(opcional)</span></label>
+                      <input
+                        [id]="'zero_participante_nota_' + i"
+                        type="text"
+                        formControlName="nota"
+                        maxlength="75"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -2154,6 +2181,18 @@
                       <button
                         *ngIf="!participanteGroup.controls.es_titular.value"
                         type="button"
+                        class="secondary-button table-button participant-nota-toggle"
+                        style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;"
+                        [attr.aria-expanded]="isNotaParticipanteVisible(participanteGroup)"
+                        [title]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
+                        [attr.aria-label]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
+                        (click)="toggleNotaParticipante(participanteGroup)"
+                      >
+                        {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }}
+                      </button>
+                      <button
+                        *ngIf="!participanteGroup.controls.es_titular.value"
+                        type="button"
                         class="secondary-button table-button"
                         [disabled]="hasAppliedPagosInEditor"
                         (click)="removeParticipanteDetalle(i)"
@@ -2161,6 +2200,20 @@
                         Quitar
                       </button>
                     </div>
+                  </div>
+
+                  <div
+                    *ngIf="isNotaParticipanteVisible(participanteGroup)"
+                    class="field participant-nota-field"
+                    style="grid-column:1 / -1;margin-top:.6rem;"
+                  >
+                    <label [for]="'edit_participante_nota_' + i">Nota del participante <span style="font-weight:400;color:#9aa8b5;">(opcional)</span></label>
+                    <input
+                      [id]="'edit_participante_nota_' + i"
+                      type="text"
+                      formControlName="nota"
+                      maxlength="75"
+                    />
                   </div>
 
                   <details
@@ -2472,7 +2525,7 @@
               <h3>{{ getTransaccionModalTitle(detailModalTransaccion) }}</h3>
               <span class="detail-modal-method-tag">{{ getDetailModalMetodoPago() }}</span>
             </div>
-            <p *ngIf="detailModalTransaccion.comentario" style="margin:.25rem 0 0;font-size:.8rem;color:#6b7c93;font-style:italic;">{{ detailModalTransaccion.comentario }}</p>
+            <p *ngIf="getNotaEncabezadoModal(detailModalTransaccion) as notaEncabezado" style="margin:.25rem 0 0;font-size:.8rem;color:#6b7c93;font-style:italic;">{{ notaEncabezado }}</p>
           </div>
           <button
             type="button"
@@ -2576,6 +2629,12 @@
                   {{ seccion.cuotas.length }} {{ seccion.cuotas.length === 1 ? 'cuota' : 'cuotas' }}
                   &middot; {{ getDetailSectionPagadas(seccion) }} pagadas
                 </span>
+                <span
+                  *ngIf="detailModalTransaccion.es_propietario && !seccion.esTitular && getNotaVisibleParticipante(detailModalTransaccion, seccion.id_participante) as notaParticipante"
+                  style="flex-basis:100%;font-size:.8rem;color:#6b7c93;font-style:italic;font-weight:400;"
+                >
+                  Nota: {{ notaParticipante }}
+                </span>
               </span>
               <span aria-hidden="true" style="color:#5f6f82;font-size:.9rem;">
                 {{ isDetailSectionOpen(seccion) ? '&#9650;' : '&#9660;' }}
@@ -2672,7 +2731,7 @@
               <h3>{{ getTransaccionModalTitle(paymentModalTransaccion) }}</h3>
               <span class="detail-modal-method-tag">{{ getPaymentModalMetodoPago() }}</span>
             </div>
-            <p *ngIf="paymentModalTransaccion.comentario" style="margin:.25rem 0 0;font-size:.8rem;color:#6b7c93;font-style:italic;">{{ paymentModalTransaccion.comentario }}</p>
+            <p *ngIf="getNotaEncabezadoModal(paymentModalTransaccion) as notaEncabezado" style="margin:.25rem 0 0;font-size:.8rem;color:#6b7c93;font-style:italic;">{{ notaEncabezado }}</p>
           </div>
           <div class="header-actions">
             <button
@@ -2740,6 +2799,12 @@
                   <span>Cuotas asignadas: {{ paymentGroup.cuotas.length }}</span>
                   <span>Pagado acumulado: ${{ paymentGroup.monto_pagado_total | number: '1.2-2' }}</span>
                   <span class="payment-saldo">Monto total: ${{ paymentGroup.saldo_pendiente_total | number: '1.2-2' }}</span>
+                  <span
+                    *ngIf="paymentModalTransaccion.es_propietario && !paymentGroup.es_titular && getNotaVisibleParticipante(paymentModalTransaccion, paymentGroup.id_participante) as notaParticipante"
+                    style="font-size:.8rem;color:#6b7c93;font-style:italic;"
+                  >
+                    Nota: {{ notaParticipante }}
+                  </span>
                 </div>
 
               <div class="payment-group-actions" *ngIf="paymentGroup.cuotas.length > 1 && getPagoPendientes(paymentGroup).length > 0">
