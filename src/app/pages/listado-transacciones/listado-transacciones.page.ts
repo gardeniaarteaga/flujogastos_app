@@ -6853,7 +6853,9 @@ export class ListadoTransaccionesPage implements OnInit {
         const quickPaySinMontoAsignado =
           detalle.id_estado !== ESTADO_TRANSACCION_ANULADA_ID &&
           this.toCents(Number(detalle.saldo_pendiente ?? 0)) === 0 &&
-          this.toCents(Number(detalle.monto_pagado ?? 0)) === 0;
+          this.toCents(Number(detalle.monto_pagado ?? 0)) === 0 &&
+          // Solo cuotas vencidas o del mes actual; las futuras aun pueden recibir su monto.
+          this.isDetallePendienteEnPeriodoActual(detalle);
         const quickPayIsOwnedByCurrentUser = this.isDetalleDelUsuarioLogueado(
           detalle,
           transaccion.es_propietario,
