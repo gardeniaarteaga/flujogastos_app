@@ -7604,6 +7604,47 @@ export class ListadoTransaccionesPage implements OnInit {
     return this.centsToAmount(Math.round(Math.max(0, value) * 100));
   }
 
+  /**
+   * Centavos que corresponden a un porcentaje del total. El epsilon evita que el
+   * ruido de punto flotante (p. ej. 1998.9999999) haga perder un centavo con floor.
+   */
+  private getCentavosFromPorcentaje(totalMontoCentavos: number, porcentaje: number): number {
+    if (totalMontoCentavos <= 0) {
+      return 0;
+    }
+
+    return Math.floor((totalMontoCentavos * porcentaje) / 100 + 1e-6);
+  }
+
+  /**
+   * Monto de un grupo a partir de su porcentaje. Si el monto actual ya produce ese
+   * mismo porcentaje (el porcentaje se derivó de él), se conserva tal cual para no
+   * perder centavos por el redondeo del porcentaje a 6 decimales.
+   */
+  private resolveMontoFromPorcentaje(
+    group: ParticipanteDetalleForm,
+    totalMonto: number,
+    porcentaje: number,
+  ): number {
+    const totalMontoCentavos = this.toCents(totalMonto);
+
+    if (totalMontoCentavos <= 0) {
+      return 0;
+    }
+
+    const montoActual = this.getGroupMontoTarget(group);
+
+    if (
+      montoActual > 0 &&
+      this.toCents(montoActual) <= totalMontoCentavos &&
+      this.normalizePercentageValue((montoActual / totalMonto) * 100) === porcentaje
+    ) {
+      return montoActual;
+    }
+
+    return this.centsToAmount(this.getCentavosFromPorcentaje(totalMontoCentavos, porcentaje));
+  }
+
   private roundMoneyValue(value: number): number {
     return this.centsToAmount(this.toCents(Math.max(0, value)));
   }
@@ -8266,6 +8307,61 @@ export class ListadoTransaccionesPage implements OnInit {
     this.syncCalculatedExpenseMontoForEdit();
   }
 
+  /**
+   * Fija el porcentaje del participante editado sin mover a los demas: solo un
+   * participante residual absorbe la diferencia hasta 100% (el ultimo de la lista o,
+   * si es el que se edita, el titular). Si lo fijado ya excede lo disponible, se
+   * reduce en proporcion a los otros y el residual queda en 0.
+   * Retorna el grupo residual.
+   */
+  private applySharedExpensePercentagesKeepingOthers(
+    editedGroup: ParticipanteDetalleForm,
+    editedPercentage: number,
+  ): ParticipanteDetalleForm | null {
+    const groups = this.participantesDetalleArray.controls;
+    const otherGroups = groups.filter((group) => group !== editedGroup);
+
+    if (otherGroups.length === 0) {
+      return null;
+    }
+
+    const lastGroup = groups[groups.length - 1];
+    const titularGroup = otherGroups.find((group) => group.controls.es_titular.value);
+    const residualGroup =
+      (lastGroup !== editedGroup ? lastGroup : titularGroup) ??
+      otherGroups[otherGroups.length - 1];
+    const fixedGroups = otherGroups.filter((group) => group !== residualGroup);
+    const disponible = this.normalizePercentageValue(100 - editedPercentage);
+    const getPorcentaje = (group: ParticipanteDetalleForm) =>
+      this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0));
+    const fixedTotal = this.normalizePercentageValue(
+      fixedGroups.reduce((sum, group) => sum + getPorcentaje(group), 0),
+    );
+    let residualPercentage = this.normalizePercentageValue(disponible - fixedTotal);
+
+    if (fixedTotal > disponible) {
+      let asignado = 0;
+
+      fixedGroups.forEach((group, index) => {
+        const isLast = index === fixedGroups.length - 1;
+        const nextPercentage = isLast
+          ? this.normalizePercentageValue(Math.max(0, disponible - asignado))
+          : this.normalizePercentageValue((disponible * getPorcentaje(group)) / fixedTotal);
+
+        asignado = this.normalizePercentageValue(asignado + nextPercentage);
+        group.controls.porcentaje.setValue(nextPercentage, { emitEvent: false });
+        group.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
+      });
+
+      residualPercentage = 0;
+    }
+
+    residualGroup.controls.porcentaje.setValue(residualPercentage, { emitEvent: false });
+    residualGroup.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
+
+    return residualGroup;
+  }
+
   private recalculateSharedExpensePercentageDistribution(
     editedGroup: ParticipanteDetalleForm,
   ): void {
@@ -8292,35 +8388,14 @@ export class ListadoTransaccionesPage implements OnInit {
     editedGroup.controls.porcentaje.setValue(editedPercentage, { emitEvent: false });
     editedGroup.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
 
-    const totalOtherPercentage = otherGroups.reduce(
-      (sum, group) =>
-        sum + this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0)),
-      0,
+    const residualGroup = this.applySharedExpensePercentagesKeepingOthers(
+      editedGroup,
+      editedPercentage,
     );
-    let assignedPercentage = editedPercentage;
-
-    otherGroups.forEach((group, index) => {
-      const isLastGroup = index === otherGroups.length - 1;
-      let nextPercentage = 0;
-
-      if (isLastGroup) {
-        nextPercentage = this.normalizePercentageValue(Math.max(0, 100 - assignedPercentage));
-      } else if (totalOtherPercentage > 0) {
-        nextPercentage = this.normalizePercentageValue(
-          ((100 - editedPercentage) *
-            this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0))) /
-            totalOtherPercentage,
-        );
-        assignedPercentage = this.normalizePercentageValue(assignedPercentage + nextPercentage);
-      }
-
-      group.controls.porcentaje.setValue(nextPercentage, { emitEvent: false });
-      group.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
-    });
 
     groups.forEach((group) => this.markGroupAmountAsAutomatic(group));
 
-    const residualAmountGroup = otherGroups[otherGroups.length - 1] ?? editedGroup;
+    const residualAmountGroup = residualGroup ?? editedGroup;
     let assignedMontoCentavos = 0;
 
     groups.forEach((group) => {
@@ -8329,8 +8404,11 @@ export class ListadoTransaccionesPage implements OnInit {
       }
 
       const porcentaje = this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0));
-      const montoCentavos =
-        totalMontoCentavos > 0 ? Math.floor((totalMontoCentavos * porcentaje) / 100) : 0;
+      // Conserva el monto exacto de quien no cambio su porcentaje (no lo recalcula
+      // desde el porcentaje redondeado, que puede perder un centavo).
+      const montoCentavos = this.toCents(
+        this.resolveMontoFromPorcentaje(group, totalMonto, porcentaje),
+      );
 
       assignedMontoCentavos += montoCentavos;
       group.controls.monto.setValue(
@@ -10794,14 +10872,10 @@ export class ListadoTransaccionesPage implements OnInit {
       const totalMonto = this.normalizeDecimalValue(
         Number(this.transaccionForm.controls.monto.value ?? 0),
       );
-      const totalMontoCentavos = this.toCents(totalMonto);
       const porcentaje = this.normalizePercentageValue(
         Number(group.controls.porcentaje.value ?? 0),
       );
-      const monto =
-        totalMontoCentavos > 0
-          ? this.centsToAmount(Math.floor((totalMontoCentavos * porcentaje) / 100))
-          : 0;
+      const monto = this.resolveMontoFromPorcentaje(group, totalMonto, porcentaje);
 
       group.controls.monto.setValue(this.getMontoInputValueForTarget(group, monto), {
         emitEvent: false,
@@ -10824,14 +10898,10 @@ export class ListadoTransaccionesPage implements OnInit {
     const totalMonto = this.normalizeDecimalValue(
       Number(this.transaccionForm.controls.monto.value ?? 0),
     );
-    const totalMontoCentavos = this.toCents(totalMonto);
     const porcentaje = this.normalizePercentageValue(
       Number(group.controls.porcentaje.value ?? 0),
     );
-    const monto =
-      totalMontoCentavos > 0
-        ? this.centsToAmount(Math.floor((totalMontoCentavos * porcentaje) / 100))
-        : 0;
+    const monto = this.resolveMontoFromPorcentaje(group, totalMonto, porcentaje);
 
     group.controls.monto.setValue(this.getMontoInputValueForTarget(group, monto), { emitEvent: false });
     group.controls.monto.updateValueAndValidity({ emitEvent: false });

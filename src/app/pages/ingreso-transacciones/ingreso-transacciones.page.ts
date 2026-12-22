@@ -4326,6 +4326,61 @@ export class IngresoTransaccionesPage implements OnInit {
     this.syncSharedExpenseCalculatedMonto();
   }
 
+  /**
+   * Fija el porcentaje del participante editado sin mover a los demas: solo un
+   * participante residual absorbe la diferencia hasta 100% (el ultimo de la lista o,
+   * si es el que se edita, el titular). Si lo fijado ya excede lo disponible, se
+   * reduce en proporcion a los otros y el residual queda en 0.
+   * Retorna el grupo residual.
+   */
+  private applySharedExpensePercentagesKeepingOthers(
+    editedGroup: ParticipanteDetalleForm,
+    editedPercentage: number,
+  ): ParticipanteDetalleForm | null {
+    const groups = this.participantesDetalleArray.controls;
+    const otherGroups = groups.filter((group) => group !== editedGroup);
+
+    if (otherGroups.length === 0) {
+      return null;
+    }
+
+    const lastGroup = groups[groups.length - 1];
+    const titularGroup = otherGroups.find((group) => group.controls.es_titular.value);
+    const residualGroup =
+      (lastGroup !== editedGroup ? lastGroup : titularGroup) ??
+      otherGroups[otherGroups.length - 1];
+    const fixedGroups = otherGroups.filter((group) => group !== residualGroup);
+    const disponible = this.normalizePercentageValue(100 - editedPercentage);
+    const getPorcentaje = (group: ParticipanteDetalleForm) =>
+      this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0));
+    const fixedTotal = this.normalizePercentageValue(
+      fixedGroups.reduce((sum, group) => sum + getPorcentaje(group), 0),
+    );
+    let residualPercentage = this.normalizePercentageValue(disponible - fixedTotal);
+
+    if (fixedTotal > disponible) {
+      let asignado = 0;
+
+      fixedGroups.forEach((group, index) => {
+        const isLast = index === fixedGroups.length - 1;
+        const nextPercentage = isLast
+          ? this.normalizePercentageValue(Math.max(0, disponible - asignado))
+          : this.normalizePercentageValue((disponible * getPorcentaje(group)) / fixedTotal);
+
+        asignado = this.normalizePercentageValue(asignado + nextPercentage);
+        group.controls.porcentaje.setValue(nextPercentage, { emitEvent: false });
+        group.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
+      });
+
+      residualPercentage = 0;
+    }
+
+    residualGroup.controls.porcentaje.setValue(residualPercentage, { emitEvent: false });
+    residualGroup.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
+
+    return residualGroup;
+  }
+
   private recalculateSharedExpensePercentageDistribution(
     editedGroup: ParticipanteDetalleForm,
   ): void {
@@ -4352,35 +4407,14 @@ export class IngresoTransaccionesPage implements OnInit {
     editedGroup.controls.porcentaje.setValue(editedPercentage, { emitEvent: false });
     editedGroup.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
 
-    const totalOtherPercentage = otherGroups.reduce(
-      (sum, group) =>
-        sum + this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0)),
-      0,
+    const residualGroup = this.applySharedExpensePercentagesKeepingOthers(
+      editedGroup,
+      editedPercentage,
     );
-    let assignedPercentage = editedPercentage;
-
-    otherGroups.forEach((group, index) => {
-      const isLastGroup = index === otherGroups.length - 1;
-      let nextPercentage = 0;
-
-      if (isLastGroup) {
-        nextPercentage = this.normalizePercentageValue(Math.max(0, 100 - assignedPercentage));
-      } else if (totalOtherPercentage > 0) {
-        nextPercentage = this.normalizePercentageValue(
-          ((100 - editedPercentage) *
-            this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0))) /
-            totalOtherPercentage,
-        );
-        assignedPercentage = this.normalizePercentageValue(assignedPercentage + nextPercentage);
-      }
-
-      group.controls.porcentaje.setValue(nextPercentage, { emitEvent: false });
-      group.controls.porcentaje.updateValueAndValidity({ emitEvent: false });
-    });
 
     groups.forEach((group) => this.markGroupAmountAsAutomatic(group));
 
-    const residualAmountGroup = otherGroups[otherGroups.length - 1] ?? editedGroup;
+    const residualAmountGroup = residualGroup ?? editedGroup;
     let assignedMontoCentavos = 0;
 
     groups.forEach((group) => {
@@ -4389,7 +4423,11 @@ export class IngresoTransaccionesPage implements OnInit {
       }
 
       const porcentaje = this.normalizePercentageValue(Number(group.controls.porcentaje.value ?? 0));
-      const montoCentavos = this.getCentavosFromPorcentaje(totalMontoCentavos, porcentaje);
+      // Conserva el monto exacto de quien no cambio su porcentaje (no lo recalcula
+      // desde el porcentaje redondeado, que puede perder un centavo).
+      const montoCentavos = this.toCents(
+        this.resolveMontoFromPorcentaje(group, totalMonto, porcentaje),
+      );
 
       assignedMontoCentavos += montoCentavos;
       group.controls.monto.setValue(
