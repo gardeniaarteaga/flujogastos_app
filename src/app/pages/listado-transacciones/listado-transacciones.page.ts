@@ -190,6 +190,7 @@ interface DetalleTransaccionListadoRow {
   quickPayMetodoPagoId: number | null;
   quickPayMetodoPagoNombre: string;
   quickPayCanPagar: boolean;
+  quickPaySinMontoAsignado: boolean;
   quickPayCanSelectBase: boolean;
   quickPayIsOwnedByCurrentUser: boolean;
   quickPaySelected: boolean;
@@ -3528,10 +3529,20 @@ export class ListadoTransaccionesPage implements OnInit {
     return row.quickPaySelectionHint;
   }
 
+  getQuickPaySinMontoMensaje(row: DetalleTransaccionListadoRow): string {
+    return row.transaccion.es_propietario
+      ? 'Cuota sin monto asignado. Edita la transacción e ingresa el monto a cobrar para poder pagarla.'
+      : 'Cuota sin monto asignado. El titular debe ingresar el monto a cobrar para poder pagarla.';
+  }
+
   private getQuickPayDetalleSelectionHintText(
     row: DetalleTransaccionListadoRow,
     selectedMetodoPagoNombre: string,
   ): string {
+    if (row.quickPaySinMontoAsignado) {
+      return this.getQuickPaySinMontoMensaje(row);
+    }
+
     if (!this.canPagarDetalle(row)) {
       return 'La cuota ya no tiene saldo pendiente para pagar.';
     }
@@ -5286,8 +5297,7 @@ export class ListadoTransaccionesPage implements OnInit {
     if (
       this.hasAppliedPagosInEditor &&
       this.selectedTransaccion &&
-      (payload.id_metodo_pago !== this.selectedTransaccion.id_metodo_pago ||
-        this.hasCuotasConMetodoPagoDistinto(payload))
+      this.hasCambioFormaPagoEnEditor(payload)
     ) {
       const nuevaForma =
         this.formasPago.find((item) => item.id_forma === payload.id_metodo_pago)?.nombre_forma ??
@@ -6840,6 +6850,10 @@ export class ListadoTransaccionesPage implements OnInit {
           this.canPagarTransaccion(transaccion) &&
           detalle.id_estado !== ESTADO_TRANSACCION_ANULADA_ID &&
           this.toCents(Number(detalle.saldo_pendiente ?? 0)) > 0;
+        const quickPaySinMontoAsignado =
+          detalle.id_estado !== ESTADO_TRANSACCION_ANULADA_ID &&
+          this.toCents(Number(detalle.saldo_pendiente ?? 0)) === 0 &&
+          this.toCents(Number(detalle.monto_pagado ?? 0)) === 0;
         const quickPayIsOwnedByCurrentUser = this.isDetalleDelUsuarioLogueado(
           detalle,
           transaccion.es_propietario,
@@ -6855,6 +6869,7 @@ export class ListadoTransaccionesPage implements OnInit {
           quickPayMetodoPagoId,
           quickPayMetodoPagoNombre,
           quickPayCanPagar,
+          quickPaySinMontoAsignado,
           quickPayCanSelectBase: quickPayCanPagar && quickPayMetodoPagoId !== null,
           quickPayIsOwnedByCurrentUser,
           quickPaySelected: false,
@@ -7161,24 +7176,31 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   /**
-   * Indica si alguna cuota activa quedo con una forma de pago distinta a la que le
-   * corresponde segun el payload (p.ej. cuotas pagadas que conservaron la forma de pago
-   * anterior tras elegir "Solo pendientes").
+   * Indica si el usuario cambio la forma de pago en el editor: la de la transaccion o la
+   * propia de algun participante. Compara contra la forma de pago con la que abrio el editor,
+   * no contra las cuotas, porque las cuotas pagadas pueden conservar una forma anterior.
    */
-  private hasCuotasConMetodoPagoDistinto(payload: UpdateTransaccionPayload): boolean {
-    const metodoPorParticipante = new Map<number, number>(
-      (payload.participantes_detalle ?? [])
-        .filter((item) => item.id_metodo_pago)
-        .map((item) => [item.id_participante, item.id_metodo_pago as number]),
-    );
+  private hasCambioFormaPagoEnEditor(payload: UpdateTransaccionPayload): boolean {
+    const transaccion = this.selectedTransaccion;
 
-    return this.editorDetallesOriginales.some((detalle) => {
-      if (detalle.id_estado === ESTADO_TRANSACCION_ANULADA_ID) {
-        return false;
-      }
+    if (!transaccion) {
+      return false;
+    }
 
-      const metodoEsperado = metodoPorParticipante.get(detalle.id_participante) ?? payload.id_metodo_pago;
-      return detalle.id_metodo_pago !== metodoEsperado;
+    if (payload.id_metodo_pago !== transaccion.id_metodo_pago) {
+      return true;
+    }
+
+    return (payload.participantes_detalle ?? []).some((item) => {
+      const metodoOriginal =
+        this.resolveParticipanteMetodoPagoForEditor(
+          this.editorDetallesOriginales,
+          item.id_participante,
+          transaccion.id_metodo_pago,
+        ) ?? transaccion.id_metodo_pago;
+      const metodoNuevo = item.id_metodo_pago ?? payload.id_metodo_pago;
+
+      return metodoNuevo !== metodoOriginal;
     });
   }
 

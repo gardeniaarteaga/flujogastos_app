@@ -1243,7 +1243,18 @@
                     </div>
                   </td>
                   <td>{{ row.detalle.numero_cuota }}/{{ row.detalle.total_cuotas }}</td>
-                  <td style="color:#0f172a;font-weight:900;">{{ row.quickPaySaldoPendienteLabel }}</td>
+                  <td style="color:#0f172a;font-weight:900;">
+                    <div style="display:grid;gap:.3rem;">
+                      <span>{{ row.quickPaySaldoPendienteLabel }}</span>
+                      <span
+                        *ngIf="row.quickPaySinMontoAsignado"
+                        style="display:inline-block;max-width:15rem;padding:.25rem .55rem;border-radius:.5rem;background:#fff4e0;color:#a85a00;font-size:.72rem;font-weight:700;line-height:1.3;white-space:normal;"
+                        [attr.title]="getQuickPaySinMontoMensaje(row)"
+                      >
+                        {{ getQuickPaySinMontoMensaje(row) }}
+                      </span>
+                    </div>
+                  </td>
                   <td>
                     <span
                       class="status-pill"
@@ -2500,7 +2511,6 @@
                 <i aria-hidden="true"></i>{{ calc.calcula ? 'Si' : 'No' }}
               </span>
             </strong>
-            <small class="interes-indicator-motivo">{{ calc.motivo }}</small>
           </article>
           <article class="payment-modal-chip">
             <span>Saldo pendiente</span>
