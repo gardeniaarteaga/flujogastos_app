@@ -199,6 +199,28 @@
         <ng-container *ngIf="detalleExpanded">
         <div class="detalle-filters">
           <label class="field detalle-filter-field">
+            <span>Participante</span>
+            <select
+              [value]="detalleParticipante"
+              (change)="onDetalleParticipanteChange($any($event.target).value)"
+            >
+              <option value="" [selected]="!detalleParticipante">Todos</option>
+              <option
+                [value]="participantePropio"
+                [selected]="detalleParticipante === participantePropio"
+              >
+                {{ participantePropioNombre }} (mi parte)
+              </option>
+              <option
+                *ngFor="let participante of otrosParticipantes"
+                [value]="participante.key"
+                [selected]="participante.key === detalleParticipante"
+              >
+                {{ participante.name }}
+              </option>
+            </select>
+          </label>
+          <label class="field detalle-filter-field">
             <span>Categoria</span>
             <select
               [value]="detalleCategoria"
@@ -266,6 +288,7 @@
                 <th>ID</th>
                 <th>Fecha<br />programada</th>
                 <th>Descripcion</th>
+                <th>Participante</th>
                 <th>Cuota</th>
                 <th>Categoria</th>
                 <th>Metodo</th>
@@ -279,7 +302,7 @@
             </thead>
             <tbody>
               <tr *ngIf="detalleCuotas.length === 0">
-                <td colspan="12" class="detalle-empty">
+                <td colspan="13" class="detalle-empty">
                   No hay cuotas que coincidan con los filtros seleccionados.
                 </td>
               </tr>
@@ -287,6 +310,7 @@
                 <td>{{ item.transactionId }}</td>
                 <td class="nowrap">{{ formatDate(item.date) }}</td>
                 <td>{{ item.description }}</td>
+                <td>{{ item.participanteName }}</td>
                 <td class="nowrap">{{ item.numeroCuota }}/{{ item.totalCuotas }}</td>
                 <td>{{ item.categoryName }}</td>
                 <td>{{ item.paymentMethodName }}</td>
@@ -304,7 +328,7 @@
             </tbody>
             <tfoot>
               <tr>
-                <th colspan="8">Total</th>
+                <th colspan="9">Total</th>
                 <th class="num">{{ formatCurrency(detalleTotals.amount) }}</th>
                 <th class="num">{{ formatCurrency(detalleTotals.paidAmount) }}</th>
                 <th class="num">{{ formatCurrency(detalleTotals.interestPaid) }}</th>
@@ -340,8 +364,25 @@
         </div>
         </ng-container>
       </article>
+    </section>
 
-      <!-- Gasto por categoria y subcategoria (colapsado por defecto, independiente del resto) -->
+    <ng-template #loadingOrEmpty>
+      <section class="panel state-panel">
+        <strong>{{ loading ? 'Construyendo reporte de gastos...' : 'Sin gastos para esta busqueda.' }}</strong>
+        <p>
+          {{
+            loading
+              ? 'Estamos consolidando tus transacciones.'
+              : searchTerm
+                ? 'No hay gastos cuya descripcion contenga "' + searchTerm + '" entre el ' + periodLabel + '.'
+                : 'No hay gastos entre el ' + periodLabel + '.'
+          }}
+        </p>
+      </section>
+    </ng-template>
+
+    <section *ngIf="!loading && categoryBreakdown.length > 0" class="report-body">
+      <!-- Gasto por categoria y subcategoria (colapsado por defecto; independiente del comercio y del detalle) -->
       <div class="cat-section-divider" role="separator">
         <span>Analisis independiente</span>
       </div>
@@ -356,7 +397,7 @@
           <div>
             <span class="panel-kicker">Por categoria</span>
             <h3>Gasto por categoria y subcategoria</h3>
-            <p class="cat-section-note">Con sus propios filtros: no cambia ni depende de los filtros de detalle.</p>
+            <p class="cat-section-note">Tu parte en el periodo elegido, con sus propios filtros: no depende del comercio ni del detalle.</p>
           </div>
           <div class="detalle-heading-actions">
             <span class="score-chip">{{ categoryBreakdownFiltrado.length }} categorias</span>
@@ -483,20 +524,5 @@
         </div>
       </article>
     </section>
-
-    <ng-template #loadingOrEmpty>
-      <section class="panel state-panel">
-        <strong>{{ loading ? 'Construyendo reporte de gastos...' : 'Sin gastos para esta busqueda.' }}</strong>
-        <p>
-          {{
-            loading
-              ? 'Estamos consolidando tus transacciones.'
-              : searchTerm
-                ? 'No hay gastos cuya descripcion contenga "' + searchTerm + '" entre el ' + periodLabel + '.'
-                : 'No hay gastos entre el ' + periodLabel + '.'
-          }}
-        </p>
-      </section>
-    </ng-template>
   </main>
 </div>

@@ -7,6 +7,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.component';
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { getCurrentUserId } from '../../shared/user-profile';
 
 /**
  * Fila del resumen anual: mismo formato que el consolidado del cierre anual.
@@ -44,8 +45,24 @@ interface ReporteAnualResponse {
   cuotas: number;
   resumen: ResumenAnualItem[];
   transacciones_por_forma_pago: { id_metodo_pago: number; transacciones: number }[];
+  transacciones_por_participante?: {
+    id_usuario: number;
+    id_participante: number;
+    transacciones: number;
+  }[];
   consolidado: ResumenAnualItem[];
 }
+
+interface ParticipanteOpcion {
+  key: string;
+  nombre: string;
+}
+
+/**
+ * Clave del usuario de la sesion en el filtro: junta su registro de titular con los
+ * registros que otros usuarios crearon para compartirle transacciones.
+ */
+const PARTICIPANTE_PROPIO = 'yo';
 
 interface ResumenAnualDetalleItem {
   id_transaccion: number;
@@ -132,6 +149,13 @@ export class ResumenAnualPage {
   reporte: ReporteAnualResponse | null = null;
   resumenSecciones: SeccionFormaPago[] = [];
   resumenTotales: ResumenTotales = this.totalesVacios();
+  /** Transacciones distintas segun el filtro de participante. */
+  resumenTransacciones = 0;
+
+  /** Filtro por participante ('' = todos). */
+  participanteSeleccionado = '';
+  participantesDisponibles: ParticipanteOpcion[] = [];
+  private idsParticipantePropio = new Set<number>();
 
   consolidadoSecciones: SeccionFormaPago[] = [];
   consolidadoTotales: ResumenTotales = this.totalesVacios();
@@ -232,6 +256,100 @@ export class ResumenAnualPage {
     void this.loadReporte();
   }
 
+  onParticipanteChange(): void {
+    this.aplicarFiltroParticipante();
+  }
+
+  /** Recalcula tarjetas y tablas con las filas del participante elegido (o todas). */
+  private aplicarFiltroParticipante(): void {
+    if (!this.reporte) {
+      return;
+    }
+
+    const participante = this.participanteSeleccionado;
+    const filtrar = (items: ResumenAnualItem[]): ResumenAnualItem[] =>
+      participante
+        ? items.filter((item) => this.getParticipanteKey(item) === participante)
+        : items;
+    const resumen = filtrar(this.reporte.resumen);
+    const consolidado = filtrar(this.reporte.consolidado);
+
+    this.resumenTotales = this.calcularTotales(resumen);
+
+    if (participante) {
+      this.resumenSecciones = this.seccionarPorFormaPago(resumen).map((seccion) => ({
+        ...seccion,
+        transacciones: seccion.totales.transacciones,
+      }));
+      this.resumenTransacciones =
+        this.reporte.transacciones_por_participante
+          ?.filter((item) => this.getParticipanteKey(item) === participante)
+          .reduce((total, item) => total + item.transacciones, 0) ??
+        this.resumenTotales.transacciones;
+    } else {
+      const transaccionesPorMetodo = new Map(
+        this.reporte.transacciones_por_forma_pago.map((item) => [
+          String(item.id_metodo_pago),
+          item.transacciones,
+        ]),
+      );
+      this.resumenSecciones = this.seccionarPorFormaPago(resumen, transaccionesPorMetodo);
+      this.resumenTransacciones = this.reporte.transacciones;
+    }
+
+    this.consolidadoSecciones = this.seccionarPorFormaPago(consolidado);
+    this.consolidadoTotales = this.calcularTotales(consolidado);
+    // Por defecto todas las formas de pago se muestran expandidas.
+    this.expandirTodo('resumen');
+    this.expandirTodo('consolidado');
+  }
+
+  /**
+   * De las transacciones de otros usuarios el API solo devuelve las cuotas de la
+   * sesion, asi que esas filas siempre son propias.
+   */
+  private getParticipanteKey(
+    item: Pick<ResumenAnualItem, 'id_usuario' | 'id_participante'>,
+  ): string {
+    return item.id_usuario !== getCurrentUserId() ||
+      this.idsParticipantePropio.has(item.id_participante)
+      ? PARTICIPANTE_PROPIO
+      : String(item.id_participante);
+  }
+
+  private actualizarParticipantes(items: ResumenAnualItem[]): void {
+    const idUsuario = getCurrentUserId();
+    this.idsParticipantePropio = new Set(
+      items
+        .filter((item) => item.id_usuario === idUsuario && item.es_titular)
+        .map((item) => item.id_participante),
+    );
+
+    const opciones = new Map<string, string>();
+    // Primero las filas propias: su nombre tiene prioridad sobre el que usan otros.
+    for (const item of [
+      ...items.filter((fila) => fila.id_usuario === idUsuario),
+      ...items.filter((fila) => fila.id_usuario !== idUsuario),
+    ]) {
+      const key = this.getParticipanteKey(item);
+
+      if (!opciones.has(key)) {
+        opciones.set(
+          key,
+          item.nombre_participante?.trim() || `Participante ${item.id_participante}`,
+        );
+      }
+    }
+
+    this.participantesDisponibles = [...opciones]
+      .map(([key, nombre]) => ({ key, nombre }))
+      .sort((left, right) => left.nombre.localeCompare(right.nombre));
+
+    if (!opciones.has(this.participanteSeleccionado)) {
+      this.participanteSeleccionado = '';
+    }
+  }
+
   async loadReporte(): Promise<void> {
     const requestId = ++this.requestId;
     this.loading = true;
@@ -260,19 +378,8 @@ export class ResumenAnualPage {
           : [],
       };
 
-      const transaccionesPorMetodo = new Map(
-        this.reporte.transacciones_por_forma_pago.map((item) => [
-          String(item.id_metodo_pago),
-          item.transacciones,
-        ]),
-      );
-      this.resumenSecciones = this.seccionarPorFormaPago(this.reporte.resumen, transaccionesPorMetodo);
-      this.resumenTotales = this.calcularTotales(this.reporte.resumen);
-      this.consolidadoSecciones = this.seccionarPorFormaPago(this.reporte.consolidado);
-      this.consolidadoTotales = this.calcularTotales(this.reporte.consolidado);
-      // Por defecto todas las formas de pago se muestran expandidas.
-      this.expandirTodo('resumen');
-      this.expandirTodo('consolidado');
+      this.actualizarParticipantes([...this.reporte.resumen, ...this.reporte.consolidado]);
+      this.aplicarFiltroParticipante();
     } catch (error) {
       if (requestId !== this.requestId) {
         return;
@@ -384,6 +491,8 @@ export class ResumenAnualPage {
     this.reporte = null;
     this.resumenSecciones = [];
     this.resumenTotales = this.totalesVacios();
+    this.resumenTransacciones = 0;
+    this.participantesDisponibles = [];
     this.consolidadoSecciones = [];
     this.consolidadoTotales = this.totalesVacios();
   }

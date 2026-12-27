@@ -36,6 +36,20 @@
               <option *ngFor="let anio of aniosDisponibles" [ngValue]="anio">{{ anio }}</option>
             </select>
           </div>
+          <div class="field resumen-participante">
+            <label for="resumen_participante">Participante</label>
+            <select
+              id="resumen_participante"
+              [(ngModel)]="participanteSeleccionado"
+              (ngModelChange)="onParticipanteChange()"
+              [disabled]="loading || participantesDisponibles.length === 0"
+            >
+              <option value="">Todos</option>
+              <option *ngFor="let participante of participantesDisponibles" [ngValue]="participante.key">
+                {{ participante.nombre }}
+              </option>
+            </select>
+          </div>
         </div>
 
         <p *ngIf="loading" class="empty-text">Calculando resumen...</p>
@@ -50,7 +64,7 @@
             <div class="cierre-stats resumen-stats">
               <div class="cierre-stat resumen-stat stat-neutral">
                 <span>Transacciones</span>
-                <strong>{{ reporte.transacciones }}</strong>
+                <strong>{{ resumenTransacciones }}</strong>
               </div>
               <div class="cierre-stat resumen-stat stat-gastado">
                 <span>Monto gastado</span>
@@ -77,7 +91,7 @@
 
             <ng-container
               [ngTemplateOutlet]="tablaResumen"
-              [ngTemplateOutletContext]="{ tabla: 'resumen', secciones: resumenSecciones, totales: resumenTotales, transacciones: reporte.transacciones, conDetalle: true }"
+              [ngTemplateOutletContext]="{ tabla: 'resumen', secciones: resumenSecciones, totales: resumenTotales, transacciones: resumenTransacciones, conDetalle: true }"
             ></ng-container>
           </ng-container>
         </ng-container>

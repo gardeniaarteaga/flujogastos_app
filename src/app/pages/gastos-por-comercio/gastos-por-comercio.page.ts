@@ -90,6 +90,10 @@ interface MerchantExpenseRecord {
 
 /** Una cuota individual del usuario logueado, para la tabla de detalle. */
 interface MerchantCuotaRow {
+  /** PARTICIPANTE_PROPIO o el id del participante al que pertenece la cuota. */
+  participanteKey: string;
+  participanteName: string;
+  descriptionKey: string;
   rowId: number;
   transactionId: number;
   /** Fecha programada de la cuota (o la de la transaccion si no tiene). */
@@ -112,6 +116,9 @@ interface MerchantCuotaRow {
   interestPending: number;
   pendingAmount: number;
 }
+
+/** Clave del usuario logueado en el filtro de participante del detalle. */
+const PARTICIPANTE_PROPIO = 'yo';
 
 type DetalleEstadoFiltro = 'todo' | 'pendiente' | 'pagado';
 
@@ -232,6 +239,9 @@ export class GastosPorComercioPage implements OnInit {
   /** Filtros de categoria/subcategoria del detalle ('' = todas). */
   detalleCategoria = '';
   detalleSubcategoria = '';
+  /** Filtro de participante del detalle ('' = todos). Por defecto, solo la parte propia. */
+  readonly participantePropio = PARTICIPANTE_PROPIO;
+  detalleParticipante = PARTICIPANTE_PROPIO;
   /** La seccion de detalle arranca abierta (visible). */
   detalleExpanded = true;
   /** La seccion de coincidencias (ranking de comercios) arranca colapsada; solo se ve su cabecera. */
@@ -243,13 +253,19 @@ export class GastosPorComercioPage implements OnInit {
   private formasPago: CatalogoFormaPago[] = [];
   private participantes: CatalogoParticipante[] = [];
   private records: MerchantExpenseRecord[] = [];
+  /** Cuotas de otros participantes en las transacciones propias: solo para el detalle. */
+  private otrasCuotas: MerchantCuotaRow[] = [];
+  /** Cuotas (propias y de otros) del periodo y comercio elegidos: base del detalle. */
+  private detalleRows: MerchantCuotaRow[] = [];
+  /** Cuotas propias del periodo, sin el filtro de comercio: base de "Por categoria". */
+  private categoriaRows: MerchantCuotaRow[] = [];
   /** Seccion "Por categoria": arranca colapsada; dentro, cada categoria se despliega aparte. */
   categoriasExpanded = false;
   private categoriasAbiertas = new Set<string>();
   /** Filtros propios de la seccion "Por categoria" ('' = todas). */
   seccionCategoria = '';
   seccionSubcategoria = '';
-  private categoryBreakdownCache: { report: MerchantReport; rows: CategoryBreakdown[] } | null = null;
+  private categoryBreakdownCache: { source: MerchantCuotaRow[]; rows: CategoryBreakdown[] } | null = null;
   private detalleCuotasCache: { report: MerchantReport; key: string; rows: MerchantCuotaRow[] } | null =
     null;
   private filteredSummaryCache: { rows: MerchantCuotaRow[]; summary: FilteredSummary } | null = null;
@@ -272,7 +288,7 @@ export class GastosPorComercioPage implements OnInit {
    * estado de cada cuota. Ordenadas por ID de transaccion ascendente y luego por cuota.
    */
   get detalleCuotas(): MerchantCuotaRow[] {
-    const cacheKey = `${this.detalleCategoria}|${this.detalleSubcategoria}|${this.detalleEstadoFiltro}`;
+    const cacheKey = `${this.detalleParticipante}|${this.detalleCategoria}|${this.detalleSubcategoria}|${this.detalleEstadoFiltro}`;
     if (this.detalleCuotasCache?.report !== this.report || this.detalleCuotasCache.key !== cacheKey) {
       this.detalleCuotasCache = { report: this.report, key: cacheKey, rows: this.computeDetalleCuotas() };
     }
@@ -317,15 +333,35 @@ export class GastosPorComercioPage implements OnInit {
   }
 
   private computeDetalleCuotas(): MerchantCuotaRow[] {
-    return this.report.transactions
-      .flatMap((record) => record.cuotaRows)
+    return this.detalleRowsDelParticipante
       .filter(
         (row) =>
           (!this.detalleCategoria || row.mainCategoryName === this.detalleCategoria) &&
           (!this.detalleSubcategoria || row.subcategoryName === this.detalleSubcategoria) &&
           this.matchesDetalleEstado(row),
       )
-      .sort((a, b) => a.transactionId - b.transactionId || a.numeroCuota - b.numeroCuota);
+      .sort(
+        (a, b) =>
+          a.transactionId - b.transactionId ||
+          a.participanteName.localeCompare(b.participanteName) ||
+          a.numeroCuota - b.numeroCuota,
+      );
+  }
+
+  private get detalleRowsDelParticipante(): MerchantCuotaRow[] {
+    return this.detalleParticipante
+      ? this.detalleRows.filter((row) => row.participanteKey === this.detalleParticipante)
+      : this.detalleRows;
+  }
+
+  /** Otros participantes con cuotas en las transacciones propias (de cualquier periodo). */
+  otrosParticipantes: Array<{ key: string; name: string }> = [];
+
+  onDetalleParticipanteChange(value: string): void {
+    this.detalleParticipante = value;
+    this.syncDetalleCategoriaFiltros();
+    this.detallePage = 1;
+    this.cdr.markForCheck();
   }
 
   get detalleTotalPages(): number {
@@ -380,13 +416,13 @@ export class GastosPorComercioPage implements OnInit {
 
   /** Categorias presentes en las transacciones del reporte, ordenadas alfabeticamente. */
   get detalleCategoriaOpciones(): string[] {
-    return this.uniqueSorted(this.report.transactions.map((item) => item.mainCategoryName));
+    return this.uniqueSorted(this.detalleRowsDelParticipante.map((item) => item.mainCategoryName));
   }
 
   /** Subcategorias de la categoria elegida (o de todas si no hay categoria elegida). */
   get detalleSubcategoriaOpciones(): string[] {
     return this.uniqueSorted(
-      this.report.transactions
+      this.detalleRowsDelParticipante
         .filter((item) => !this.detalleCategoria || item.mainCategoryName === this.detalleCategoria)
         .map((item) => item.subcategoryName),
     );
@@ -414,15 +450,15 @@ export class GastosPorComercioPage implements OnInit {
   }
 
   /**
-   * Gasto por categoria y subcategoria del periodo (y del comercio elegido, si hay uno),
-   * sumando las cuotas del usuario. Ordenado de mayor a menor gasto.
+   * Gasto por categoria y subcategoria del periodo, sumando las cuotas del usuario.
+   * No depende del comercio buscado o elegido. Ordenado de mayor a menor gasto.
    */
   get categoryBreakdown(): CategoryBreakdown[] {
-    if (this.categoryBreakdownCache?.report === this.report) {
+    if (this.categoryBreakdownCache?.source === this.categoriaRows) {
       return this.categoryBreakdownCache.rows;
     }
 
-    const rows = this.report.transactions.flatMap((record) => record.cuotaRows);
+    const rows = this.categoriaRows;
     const total = rows.reduce((sum, row) => sum + row.amount, 0);
 
     const buildTotals = (name: string, items: MerchantCuotaRow[]): CategoryTotals => {
@@ -458,7 +494,7 @@ export class GastosPorComercioPage implements OnInit {
       }))
       .sort((a, b) => b.amount - a.amount);
 
-    this.categoryBreakdownCache = { report: this.report, rows: breakdown };
+    this.categoryBreakdownCache = { source: this.categoriaRows, rows: breakdown };
     return breakdown;
   }
 
@@ -589,7 +625,10 @@ export class GastosPorComercioPage implements OnInit {
     ) {
       this.detalleSubcategoria = '';
     }
-    // Igual para los filtros de la seccion "Por categoria".
+  }
+
+  /** Igual para los filtros de la seccion "Por categoria". */
+  private syncSeccionCategoriaFiltros(): void {
     if (this.seccionCategoria && !this.seccionCategoriaOpciones.includes(this.seccionCategoria)) {
       this.seccionCategoria = '';
     }
@@ -599,6 +638,10 @@ export class GastosPorComercioPage implements OnInit {
     ) {
       this.seccionSubcategoria = '';
     }
+  }
+
+  get participantePropioNombre(): string {
+    return this.currentUserParticipante?.nombre_participante?.trim() || this.userProfile.fullName;
   }
 
   get currentUserParticipante(): CatalogoParticipante | null {
@@ -659,6 +702,10 @@ export class GastosPorComercioPage implements OnInit {
       this.applyResolvedData({ currentUserId: this.currentUserId, catalogos, transacciones });
     } catch {
       this.records = [];
+      this.otrasCuotas = [];
+      this.otrosParticipantes = [];
+      this.detalleRows = [];
+      this.categoriaRows = [];
       this.report = this.createEmptyReport();
       this.errorMessage = 'No se pudo construir el reporte de gastos.';
     } finally {
@@ -718,9 +765,26 @@ export class GastosPorComercioPage implements OnInit {
     this.currentUserId = data.currentUserId > 0 ? data.currentUserId : this.currentUserId;
     this.formasPago = data.catalogos.formasPago;
     this.participantes = data.catalogos.participantes;
-    this.records = this.buildRecords(
-      Array.isArray(data.transacciones) ? (data.transacciones as TransaccionListado[]) : [],
-    );
+    const transacciones = Array.isArray(data.transacciones)
+      ? (data.transacciones as TransaccionListado[])
+      : [];
+    this.records = this.buildRecords(transacciones, (item) => this.getDetallesDelUsuario(item));
+    this.otrasCuotas = this.buildRecords(transacciones, (item) =>
+      item.es_propietario
+        ? (item.participantes_detalle ?? []).filter((detail) => !detail.es_titular)
+        : [],
+    ).flatMap((record) => record.cuotaRows);
+    this.otrosParticipantes = Array.from(
+      new Map(this.otrasCuotas.map((row) => [row.participanteKey, row.participanteName])),
+      ([key, name]) => ({ key, name }),
+    ).sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+    if (
+      this.detalleParticipante &&
+      this.detalleParticipante !== PARTICIPANTE_PROPIO &&
+      !this.otrosParticipantes.some((item) => item.key === this.detalleParticipante)
+    ) {
+      this.detalleParticipante = PARTICIPANTE_PROPIO;
+    }
     this.merchantSuggestions = this.buildMerchantSuggestions(this.records);
     this.rebuildReport();
   }
@@ -729,15 +793,23 @@ export class GastosPorComercioPage implements OnInit {
     const { start, end } = this.getSelectedRange();
     const term = this.normalizeText(this.searchTerm);
 
-    const matching = this.records.filter(
-      (record) =>
-        record.date.getTime() >= start.getTime() &&
-        record.date.getTime() <= end.getTime() &&
-        (!term || record.descriptionKey.includes(term)),
+    const inRange = (date: Date): boolean =>
+      date.getTime() >= start.getTime() && date.getTime() <= end.getTime();
+    const recordsDelPeriodo = this.records.filter((record) => inRange(record.date));
+    const matching = recordsDelPeriodo.filter(
+      (record) => !term || record.descriptionKey.includes(term),
+    );
+    const otrasDelComercio = this.otrasCuotas.filter(
+      (row) => inRange(row.transactionDate) && (!term || row.descriptionKey.includes(term)),
     );
 
-    if (matching.length === 0) {
+    // "Por categoria" es independiente del comercio: solo respeta el periodo.
+    this.categoriaRows = recordsDelPeriodo.flatMap((record) => record.cuotaRows);
+
+    if (matching.length === 0 && otrasDelComercio.length === 0) {
+      this.detalleRows = [];
       this.report = this.createEmptyReport();
+      this.syncSeccionCategoriaFiltros();
       this.cdr.markForCheck();
       return;
     }
@@ -751,6 +823,13 @@ export class GastosPorComercioPage implements OnInit {
     const scoped = this.selectedMerchantKey
       ? matching.filter((record) => record.descriptionKey === this.selectedMerchantKey)
       : matching;
+
+    this.detalleRows = [
+      ...scoped.flatMap((record) => record.cuotaRows),
+      ...otrasDelComercio.filter(
+        (row) => !this.selectedMerchantKey || row.descriptionKey === this.selectedMerchantKey,
+      ),
+    ];
 
     const sum = (items: MerchantExpenseRecord[], pick: (r: MerchantExpenseRecord) => number) =>
       this.roundMoney(items.reduce((total, item) => total + pick(item), 0));
@@ -777,6 +856,7 @@ export class GastosPorComercioPage implements OnInit {
       transactions: [...scoped].sort((a, b) => b.date.getTime() - a.date.getTime()),
     };
     this.syncDetalleCategoriaFiltros();
+    this.syncSeccionCategoriaFiltros();
     this.detallePage = 1;
     this.cdr.markForCheck();
   }
@@ -836,10 +916,13 @@ export class GastosPorComercioPage implements OnInit {
 
   /**
    * Un registro por transaccion de gasto (no ingresos, no anuladas). El monto es la
-   * suma de las cuotas que le tocan al usuario logueado, fechado con la fecha de la
+   * suma de las cuotas que elige `getDetalles`, fechado con la fecha de la
    * transaccion (fecha de compra).
    */
-  private buildRecords(transacciones: TransaccionListado[]): MerchantExpenseRecord[] {
+  private buildRecords(
+    transacciones: TransaccionListado[],
+    getDetalles: (transaction: TransaccionListado) => ParticipanteDetalleListado[],
+  ): MerchantExpenseRecord[] {
     const formsById = new Map(this.formasPago.map((item) => [item.id_forma, item]));
 
     return transacciones.flatMap<MerchantExpenseRecord>((transaction) => {
@@ -853,7 +936,7 @@ export class GastosPorComercioPage implements OnInit {
       }
 
       const paymentMethod = formsById.get(transaction.id_metodo_pago);
-      const detalles = this.getDetallesDelUsuario(transaction).filter((detail) =>
+      const detalles = getDetalles(transaction).filter((detail) =>
         this.isVisiblePaymentStatus(detail.nombre_estado?.trim() || transaction.nombre_estado || ''),
       );
 
@@ -862,6 +945,7 @@ export class GastosPorComercioPage implements OnInit {
       }
 
       const description = transaction.descripcion?.trim() || 'Sin descripcion';
+      const descriptionKey = this.normalizeText(description).replace(/\s+/g, ' ');
       const categoryName =
         [transaction.nombre_categoria, transaction.nombre_subcategoria]
           .map((value) => value?.trim())
@@ -895,7 +979,14 @@ export class GastosPorComercioPage implements OnInit {
         interestPending += normalized.interestPending;
         pendingAmount += normalized.pendingDebt;
 
+        const esPropia = !transaction.es_propietario || detail.es_titular;
+
         cuotaRows.push({
+          participanteKey: esPropia ? PARTICIPANTE_PROPIO : String(detail.id_participante),
+          participanteName: esPropia
+            ? this.participantePropioNombre
+            : detail.nombre_participante?.trim() || `Participante ${detail.id_participante}`,
+          descriptionKey,
           rowId: detail.id,
           transactionId: transaction.id_transaccion,
           date: this.parseDateOnly(detail.fecha_programada) ?? date,
@@ -923,7 +1014,7 @@ export class GastosPorComercioPage implements OnInit {
           transactionId: transaction.id_transaccion,
           date,
           description,
-          descriptionKey: this.normalizeText(description).replace(/\s+/g, ' '),
+          descriptionKey,
           amount: this.roundMoney(amount),
           paidAmount: this.roundMoney(paidAmount),
           interestPaid: this.roundMoney(interestPaid),

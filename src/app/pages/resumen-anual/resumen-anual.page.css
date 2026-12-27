@@ -1,5 +1,27 @@
 /* Estilos propios del Resumen anual (se suman a los del cierre anual). */
 
+/* La tabla se desplaza dentro del panel en vez de ensanchar la pagina. */
+.cierre-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cierre-workspace > .panel {
+  min-width: 0;
+}
+
+/* Filtro de participante: a la derecha de la fila del anio. */
+.cierre-controls .resumen-participante {
+  min-width: 14rem;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .cierre-controls .resumen-participante {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
 .resumen-stats {
   grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
 }

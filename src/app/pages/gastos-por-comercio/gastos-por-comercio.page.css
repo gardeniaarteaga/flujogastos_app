@@ -46,6 +46,8 @@
 
 .report-body {
   display: grid;
+  /* Las tablas se desplazan dentro del panel en vez de ensanchar la pagina. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
