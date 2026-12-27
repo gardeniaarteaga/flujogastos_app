@@ -2495,6 +2495,23 @@
                 </button>
               </div>
             </div>
+
+            <div
+              *ngIf="canAmpliarCuotasFijas"
+              style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:.65rem;"
+            >
+              <button
+                type="button"
+                class="secondary-button table-button"
+                [disabled]="saving"
+                (click)="ampliarCuotasFijas()"
+              >
+                + Agregar meses al pago fijo
+              </button>
+              <span style="color:#64748b;font-size:.78rem;font-weight:600;">
+                Agrega cuotas del mismo monto al final y aumenta el monto total.
+              </span>
+            </div>
           </section>
 
           <div class="form-actions">

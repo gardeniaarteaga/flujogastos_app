@@ -2288,6 +2288,149 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   /**
+   * Cuotas de la unica persona de un gasto fijo (el titular solo, o un participante sin
+   * parte del titular). Vacio si no aplica: pago variable, ingreso, anulada o varias personas.
+   */
+  private getCuotasFijasDePersonaUnica(): ParticipanteDetalleListado[] {
+    const transaccion = this.selectedTransaccion;
+
+    if (
+      !transaccion?.es_propietario ||
+      transaccion.id_estado === ESTADO_TRANSACCION_ANULADA_ID ||
+      this.isEditingIncomeMode ||
+      this.isVariablePaymentTransactionInEditor
+    ) {
+      return [];
+    }
+
+    // La cuota en 0.00 que queda al titular sin participacion no cuenta como persona.
+    const cuotas = this.editorDetallesOriginales.filter(
+      (detalle) =>
+        detalle.id_estado !== ESTADO_TRANSACCION_ANULADA_ID && this.toCents(detalle.monto) > 0,
+    );
+
+    return new Set(cuotas.map((detalle) => detalle.id_participante)).size === 1 ? cuotas : [];
+  }
+
+  get canAmpliarCuotasFijas(): boolean {
+    return this.getCuotasFijasDePersonaUnica().length > 0;
+  }
+
+  private hasCambiosSinGuardarEnEditor(cuotas: ParticipanteDetalleListado[]): boolean {
+    const group = this.participantesDetalleArray.controls.find(
+      (item) => item.controls.id_participante.value === cuotas[0]?.id_participante,
+    );
+
+    return (
+      this.transaccionForm.dirty ||
+      this.participantesDetalleArray.dirty ||
+      Boolean(group && this.getCuotasArray(group).length !== cuotas.length)
+    );
+  }
+
+  /**
+   * Pagos fijos de una sola persona: agrega meses con el mismo monto de la ultima cuota.
+   * Se guarda de inmediato en el API, que solo anade cuotas al final; el guardado normal
+   * del editor repartiria el monto total entre todas las cuotas.
+   */
+  async ampliarCuotasFijas(): Promise<void> {
+    const cuotas = this.getCuotasFijasDePersonaUnica();
+    const idTransaccion = this.editingTransaccionId;
+
+    if (cuotas.length === 0 || idTransaccion === null || this.saving) {
+      return;
+    }
+
+    if (this.hasCambiosSinGuardarEnEditor(cuotas)) {
+      await this.alerts.warning(
+        'Cambios sin guardar',
+        'Guarda primero los cambios de la transaccion y luego agrega las cuotas.',
+      );
+      return;
+    }
+
+    const fechas = Array.from(
+      new Set(
+        cuotas.map((cuota) => this.normalizeDateOnly(cuota.fecha_programada)).filter(Boolean),
+      ),
+    ).sort();
+    const ultimaFecha = fechas[fechas.length - 1] ?? null;
+    const cuotasUltimaFecha = ultimaFecha
+      ? cuotas.filter((cuota) => this.normalizeDateOnly(cuota.fecha_programada) === ultimaFecha)
+      : cuotas;
+    // Un pago parcial divide la cuota y deja el saldo con la misma fecha: el monto mayor
+    // de esa fecha es el valor original de la cuota.
+    const monto = Math.max(...cuotasUltimaFecha.map((cuota) => Number(cuota.monto)));
+    const patron = this.inferPatronDesdeFechas(fechas);
+    const primeraFecha = this.getNextFechaPorPatron(ultimaFecha, patron);
+
+    const cantidad = await this.alerts.promptInteger(
+      'Agregar cuotas',
+      `Cada cuota nueva sera de $${monto.toFixed(2)}, ` +
+        `${this.describeVariableCuotasPatron(patron)}, desde el ` +
+        `${this.getFechaProgramadaDisplay(primeraFecha)}. El monto total aumentara y las ` +
+        'cuotas actuales no cambian. Se guarda al presionar Agregar.',
+      {
+        min: 1,
+        max: VARIABLE_CUOTAS_MAX_AGREGAR,
+        defaultValue: 1,
+        inputLabel: 'Cantidad de cuotas a agregar',
+        confirmButtonText: 'Agregar',
+      },
+    );
+
+    if (!cantidad || !this.editModalOpen || this.editingTransaccionId !== idTransaccion) {
+      return;
+    }
+
+    const cuotasNuevas: CuotaPayload[] = [];
+    let fechaAnterior: string | null = ultimaFecha;
+
+    for (let i = 0; i < cantidad; i += 1) {
+      fechaAnterior = this.getNextFechaPorPatron(fechaAnterior, patron);
+      cuotasNuevas.push({ monto, fecha_programada: fechaAnterior });
+    }
+
+    this.saving = true;
+    this.cdr.detectChanges();
+
+    try {
+      await firstValueFrom(
+        this.http
+          .patch(
+            `${this.apiUrl}/${idTransaccion}/ampliar-cuotas`,
+            { cuotas: cuotasNuevas },
+            { params: { id_usuario: this.currentUserIdValue } },
+          )
+          .pipe(timeout(10000)),
+      );
+      await this.loadTransacciones();
+
+      // El nuevo estado puede dejarla fuera de los filtros: se recarga el editor siempre.
+      const actualizada = this.transacciones.find(
+        (item) => item.id_transaccion === idTransaccion,
+      );
+
+      if (actualizada) {
+        this.loadTransaccionIntoEditor(actualizada, false);
+      } else {
+        this.closeEditModal();
+      }
+
+      await this.alerts.success(
+        'Cuotas agregadas',
+        cantidad === 1 ? 'Se agrego 1 cuota.' : `Se agregaron ${cantidad} cuotas.`,
+      );
+    } catch (error) {
+      this.errorMessage = this.getErrorMessage(error, 'No se pudieron agregar las cuotas.');
+      await this.alerts.error('No se pudo guardar', this.errorMessage);
+    } finally {
+      this.saving = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  /**
    * Agrega `cantidad` cuotas en 0.00 al final para todos los participantes, sin tocar
    * montos ni fechas de las cuotas existentes. Las fechas continuan el patron indicado.
    */
@@ -2368,6 +2511,11 @@ export class ListadoTransaccionesPage implements OnInit {
       .map((periodIndex) => this.getZeroBalancePeriodDateIso(periodIndex))
       .filter((fecha): fecha is string => Boolean(fecha));
 
+    return this.inferPatronDesdeFechas(fechas);
+  }
+
+  /** Deduce el patron a partir de fechas existentes en orden ascendente. */
+  private inferPatronDesdeFechas(fechas: string[]): VariableCuotasPatron {
     if (fechas.length === 0) {
       const fechaBase =
         this.normalizeDateInputValue(this.transaccionForm.controls.fecha_transaccion.value ?? '') ??
