@@ -1160,6 +1160,15 @@ export class ListadoTransaccionesPage implements OnInit {
     return scheduledDate <= finDeMesActual;
   }
 
+  /** Cuota del modal de pago vencida: misma regla que el listado y Pago Rapido. */
+  isPagoVencido(group: PagoDetalleForm): boolean {
+    const detalle = this.editorDetallesOriginales.find(
+      (item) => item.id === group.controls.id_detalle.value,
+    );
+
+    return Boolean(detalle && this.isDetalleVencido(detalle));
+  }
+
   readonly isTransaccionVencida = (transaccion: TransaccionListado): boolean =>
     this.getParticipantesDetalleSafe(transaccion).some((detalle) =>
       this.isDetalleVencido(detalle),
@@ -2819,32 +2828,11 @@ export class ListadoTransaccionesPage implements OnInit {
     return hayCuotaDelMes ? futuras : futuras.slice(1);
   }
 
-  /** Participantes con las cuotas pagadas desplegadas; por defecto van colapsadas. */
-  private readonly cuotasPagadasExpandidas = new WeakSet<ParticipanteDetalleForm>();
-
   private isCuotaPagadaEnEditor(group: ParticipanteDetalleForm, index: number): boolean {
     return (
       this.isCuotaBloqueadaEnEditor(group, index) &&
       (this.getCuotaDetalleEditor(group, index)?.saldo_pendiente ?? 0) <= 0
     );
-  }
-
-  getCuotasPagadasIndexes(group: ParticipanteDetalleForm): number[] {
-    return this.getCuotasArray(group)
-      .controls.map((_cuota, index) => index)
-      .filter((index) => this.isCuotaPagadaEnEditor(group, index));
-  }
-
-  isCuotasPagadasExpanded(group: ParticipanteDetalleForm): boolean {
-    return this.cuotasPagadasExpandidas.has(group);
-  }
-
-  toggleCuotasPagadas(group: ParticipanteDetalleForm): void {
-    if (!this.cuotasPagadasExpandidas.delete(group)) {
-      this.cuotasPagadasExpandidas.add(group);
-    }
-
-    this.cuotasPageByGroup.set(group, 1);
   }
 
   isCuotasFuturasExpanded(group: ParticipanteDetalleForm): boolean {
@@ -2869,16 +2857,17 @@ export class ListadoTransaccionesPage implements OnInit {
     this.cuotasPageByGroup.set(group, Math.floor(visibles / this.cuotasPageSize) + 1);
   }
 
-  /** Cuotas que se listan: vencidas y del mes; al desplegar, tambien pagadas o futuras. */
+  /** Cuotas por pagar que se listan: vencidas y del mes; al desplegar, tambien las futuras. */
   private getCuotasVisiblesIndexes(group: ParticipanteDetalleForm): number[] {
-    const ocultas = new Set([
-      ...(this.isCuotasPagadasExpanded(group) ? [] : this.getCuotasPagadasIndexes(group)),
-      ...(this.isCuotasFuturasExpanded(group) ? [] : this.getCuotasFuturasIndexes(group)),
-    ]);
+    const futurasOcultas = new Set(
+      this.isCuotasFuturasExpanded(group) ? [] : this.getCuotasFuturasIndexes(group),
+    );
 
     return this.getCuotasArray(group)
       .controls.map((_cuota, index) => index)
-      .filter((index) => !ocultas.has(index));
+      .filter(
+        (index) => !futurasOcultas.has(index) && !this.isCuotaPagadaEnEditor(group, index),
+      );
   }
 
   getCuotasVisiblesCount(group: ParticipanteDetalleForm): number {

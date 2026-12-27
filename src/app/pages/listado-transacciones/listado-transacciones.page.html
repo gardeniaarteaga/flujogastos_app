@@ -2261,16 +2261,6 @@
                         </select>
                       </div>
                     </div>
-                    <button
-                      *ngIf="getCuotasPagadasIndexes(participanteGroup).length as totalPagadas"
-                      type="button"
-                      class="secondary-button table-button"
-                      style="margin:.65rem 0;"
-                      [attr.aria-expanded]="isCuotasPagadasExpanded(participanteGroup)"
-                      (click)="toggleCuotasPagadas(participanteGroup)"
-                    >
-                      {{ isCuotasPagadasExpanded(participanteGroup) ? 'Ocultar' : 'Mostrar' }} cuotas pagadas ({{ totalPagadas }})
-                    </button>
                     <div class="cuotas-list" formArrayName="cuotas" style="display:grid;gap:.6rem;">
                       <div
                         *ngIf="getCuotasVisiblesCount(participanteGroup) > 0"
@@ -2906,7 +2896,15 @@
                   <strong>Cuota {{ pagoGroup.controls.numero_cuota.value }} de {{ pagoGroup.controls.total_cuotas.value }}</strong>
                   <span>Monto ya pagado: ${{ pagoGroup.controls.monto_pagado.value | number: '1.2-2' }}</span>
                   <span class="payment-saldo">Monto de esta cuota: ${{ pagoGroup.controls.saldo_pendiente.value | number: '1.2-2' }}</span>
-                  <span>Fecha programada: {{ pagoGroup.controls.fecha_programada.value ? (pagoGroup.controls.fecha_programada.value | date: 'dd/MM/yyyy') : '-' }}</span>
+                  <span>Fecha programada: {{ pagoGroup.controls.fecha_programada.value ? (pagoGroup.controls.fecha_programada.value | date: 'dd/MM/yyyy') : '-' }}
+                    <span
+                      *ngIf="isPagoVencido(pagoGroup)"
+                      class="status-pill"
+                      style="display:table;margin-top:.35rem;background:#fee2e2;color:#b91c1c;"
+                    >
+                      Vencida
+                    </span>
+                  </span>
                   <span class="payment-fecha-pago-field">
                     Fecha de Pago:
                     <span class="date-entry fecha-pago-inline-entry">
