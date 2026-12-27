@@ -2261,8 +2261,19 @@
                         </select>
                       </div>
                     </div>
+                    <button
+                      *ngIf="getCuotasPagadasIndexes(participanteGroup).length as totalPagadas"
+                      type="button"
+                      class="secondary-button table-button"
+                      style="margin:.65rem 0;"
+                      [attr.aria-expanded]="isCuotasPagadasExpanded(participanteGroup)"
+                      (click)="toggleCuotasPagadas(participanteGroup)"
+                    >
+                      {{ isCuotasPagadasExpanded(participanteGroup) ? 'Ocultar' : 'Mostrar' }} cuotas pagadas ({{ totalPagadas }})
+                    </button>
                     <div class="cuotas-list" formArrayName="cuotas" style="display:grid;gap:.6rem;">
                       <div
+                        *ngIf="getCuotasVisiblesCount(participanteGroup) > 0"
                         class="cuotas-list-head"
                         aria-hidden="true"
                         style="display:grid;grid-template-columns:auto minmax(120px,.85fr) minmax(180px,1fr) auto;gap:.75rem;align-items:center;padding:0 .25rem;color:#6b7a90;font-size:.76rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;"

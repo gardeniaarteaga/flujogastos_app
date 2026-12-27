@@ -1945,7 +1945,7 @@ export class ListadoTransaccionesPage implements OnInit {
     if (this.shouldStartCuotasExpanded(group)) {
       return true;
     }
-    return this.cuotasAccordionOpenState.get(group) ?? false;
+    return this.cuotasAccordionOpenState.get(group) ?? true;
   }
 
   onCuotasSummaryClick(event: Event, group: ParticipanteDetalleForm): void {
@@ -1961,7 +1961,7 @@ export class ListadoTransaccionesPage implements OnInit {
       return;
     }
 
-    const currentlyOpen = this.cuotasAccordionOpenState.get(group) ?? false;
+    const currentlyOpen = this.cuotasAccordionOpenState.get(group) ?? true;
     this.cuotasAccordionOpenState.set(group, !currentlyOpen);
   }
 
@@ -2798,7 +2798,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
   /**
    * Indices de las cuotas sin pagar de meses posteriores al actual. Si no hay ninguna
-   * cuota del mes actual, la proxima por pagar no cuenta como futura: queda a la vista.
+   * cuota por pagar este mes, la proxima por pagar no cuenta como futura: queda a la vista.
    */
   getCuotasFuturasIndexes(group: ParticipanteDetalleForm): number[] {
     const mesActual = this.getCentroamericaTodayIso().slice(0, 7);
@@ -2811,10 +2811,40 @@ export class ListadoTransaccionesPage implements OnInit {
           !this.isCuotaBloqueadaEnEditor(group, index),
       );
     const hayCuotaDelMes = cuotas.some(
-      (cuota) => cuota.controls.fecha_programada.value?.slice(0, 7) === mesActual,
+      (cuota, index) =>
+        cuota.controls.fecha_programada.value?.slice(0, 7) === mesActual &&
+        !this.isCuotaPagadaEnEditor(group, index),
     );
 
     return hayCuotaDelMes ? futuras : futuras.slice(1);
+  }
+
+  /** Participantes con las cuotas pagadas desplegadas; por defecto van colapsadas. */
+  private readonly cuotasPagadasExpandidas = new WeakSet<ParticipanteDetalleForm>();
+
+  private isCuotaPagadaEnEditor(group: ParticipanteDetalleForm, index: number): boolean {
+    return (
+      this.isCuotaBloqueadaEnEditor(group, index) &&
+      (this.getCuotaDetalleEditor(group, index)?.saldo_pendiente ?? 0) <= 0
+    );
+  }
+
+  getCuotasPagadasIndexes(group: ParticipanteDetalleForm): number[] {
+    return this.getCuotasArray(group)
+      .controls.map((_cuota, index) => index)
+      .filter((index) => this.isCuotaPagadaEnEditor(group, index));
+  }
+
+  isCuotasPagadasExpanded(group: ParticipanteDetalleForm): boolean {
+    return this.cuotasPagadasExpandidas.has(group);
+  }
+
+  toggleCuotasPagadas(group: ParticipanteDetalleForm): void {
+    if (!this.cuotasPagadasExpandidas.delete(group)) {
+      this.cuotasPagadasExpandidas.add(group);
+    }
+
+    this.cuotasPageByGroup.set(group, 1);
   }
 
   isCuotasFuturasExpanded(group: ParticipanteDetalleForm): boolean {
@@ -2839,16 +2869,16 @@ export class ListadoTransaccionesPage implements OnInit {
     this.cuotasPageByGroup.set(group, Math.floor(visibles / this.cuotasPageSize) + 1);
   }
 
-  /** Cuotas que se listan: pagadas, vencidas y del mes; al desplegar, tambien las futuras. */
+  /** Cuotas que se listan: vencidas y del mes; al desplegar, tambien pagadas o futuras. */
   private getCuotasVisiblesIndexes(group: ParticipanteDetalleForm): number[] {
-    const indices = this.getCuotasArray(group).controls.map((_cuota, index) => index);
+    const ocultas = new Set([
+      ...(this.isCuotasPagadasExpanded(group) ? [] : this.getCuotasPagadasIndexes(group)),
+      ...(this.isCuotasFuturasExpanded(group) ? [] : this.getCuotasFuturasIndexes(group)),
+    ]);
 
-    if (this.isCuotasFuturasExpanded(group)) {
-      return indices;
-    }
-
-    const futuras = new Set(this.getCuotasFuturasIndexes(group));
-    return indices.filter((index) => !futuras.has(index));
+    return this.getCuotasArray(group)
+      .controls.map((_cuota, index) => index)
+      .filter((index) => !ocultas.has(index));
   }
 
   getCuotasVisiblesCount(group: ParticipanteDetalleForm): number {
