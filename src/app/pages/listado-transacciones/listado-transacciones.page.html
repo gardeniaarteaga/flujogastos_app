@@ -2451,13 +2451,23 @@
                         </ng-template>
                       </div>
                     </div>
+                    <button
+                      *ngIf="getCuotasFuturasIndexes(participanteGroup).length as totalFuturas"
+                      type="button"
+                      class="secondary-button table-button"
+                      style="margin-top:.65rem;"
+                      [attr.aria-expanded]="isCuotasFuturasExpanded(participanteGroup)"
+                      (click)="toggleCuotasFuturas(participanteGroup)"
+                    >
+                      {{ isCuotasFuturasExpanded(participanteGroup) ? 'Ocultar' : 'Mostrar' }} cuotas futuras ({{ totalFuturas }})
+                    </button>
                     <div
                       *ngIf="getCuotasTotalPages(participanteGroup) > 1"
                       style="display:flex;align-items:center;justify-content:space-between;gap:.85rem;margin-top:.95rem;padding-top:.85rem;border-top:1px solid #dbe4ef;flex-wrap:wrap;"
                     >
                       <span style="color:#5f6f82;font-size:.84rem;font-weight:600;">
                         Mostrando {{ getCuotasPageStart(participanteGroup) }}-{{ getCuotasPageEnd(participanteGroup) }}
-                        de {{ getCuotasArray(participanteGroup).length }} cuotas
+                        de {{ getCuotasVisiblesCount(participanteGroup) }} cuotas
                       </span>
                       <div style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;">
                         <button

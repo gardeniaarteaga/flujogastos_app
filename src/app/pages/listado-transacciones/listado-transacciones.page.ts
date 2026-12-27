@@ -2056,16 +2056,27 @@ export class ListadoTransaccionesPage implements OnInit {
       (periodIndex) =>
         periodIndex === periodoActual ||
         (this.zeroBalancePeriodHasValue(periodIndex) &&
-          !this.zeroBalancePeriodIsFullyPaid(periodIndex)),
+          !this.zeroBalancePeriodIsFullyPaid(periodIndex) &&
+          !this.isFechaDeMesFuturo(this.getZeroBalancePeriodDateIso(periodIndex))),
     );
   }
 
+  /** Meses posteriores al actual sin pagar (con o sin monto) y periodos aun en 0.00. */
   getZeroBalanceFuturePeriods(): number[] {
     const periodoActual = this.getZeroBalanceCurrentPeriodIndex();
 
     return this.getZeroBalancePeriodIndexes().filter(
       (periodIndex) =>
-        periodIndex !== periodoActual && !this.zeroBalancePeriodHasValue(periodIndex),
+        periodIndex !== periodoActual &&
+        (!this.zeroBalancePeriodHasValue(periodIndex) ||
+          (!this.zeroBalancePeriodIsFullyPaid(periodIndex) &&
+            this.isFechaDeMesFuturo(this.getZeroBalancePeriodDateIso(periodIndex)))),
+    );
+  }
+
+  private isFechaDeMesFuturo(fechaIso: string | null | undefined): boolean {
+    return Boolean(
+      fechaIso && fechaIso.slice(0, 7) > this.getCentroamericaTodayIso().slice(0, 7),
     );
   }
 
@@ -2782,17 +2793,76 @@ export class ListadoTransaccionesPage implements OnInit {
     return [Validators.min(0), Validators.max(100), this.maxSixDecimalsValidator()];
   }
 
+  /** Participantes con las cuotas futuras desplegadas; por defecto van colapsadas. */
+  private readonly cuotasFuturasExpandidas = new WeakSet<ParticipanteDetalleForm>();
+
+  /**
+   * Indices de las cuotas sin pagar de meses posteriores al actual. Si no hay ninguna
+   * cuota del mes actual, la proxima por pagar no cuenta como futura: queda a la vista.
+   */
+  getCuotasFuturasIndexes(group: ParticipanteDetalleForm): number[] {
+    const mesActual = this.getCentroamericaTodayIso().slice(0, 7);
+    const cuotas = this.getCuotasArray(group).controls;
+    const futuras = cuotas
+      .map((_cuota, index) => index)
+      .filter(
+        (index) =>
+          this.isFechaDeMesFuturo(cuotas[index].controls.fecha_programada.value) &&
+          !this.isCuotaBloqueadaEnEditor(group, index),
+      );
+    const hayCuotaDelMes = cuotas.some(
+      (cuota) => cuota.controls.fecha_programada.value?.slice(0, 7) === mesActual,
+    );
+
+    return hayCuotaDelMes ? futuras : futuras.slice(1);
+  }
+
+  isCuotasFuturasExpanded(group: ParticipanteDetalleForm): boolean {
+    // Si los montos no cuadran se despliegan (y quedan asi) para poder corregirlos.
+    if (!this.isCuotasTotalValid(group)) {
+      this.cuotasFuturasExpandidas.add(group);
+    }
+
+    return this.cuotasFuturasExpandidas.has(group);
+  }
+
+  toggleCuotasFuturas(group: ParticipanteDetalleForm): void {
+    if (this.isCuotasFuturasExpanded(group)) {
+      this.cuotasFuturasExpandidas.delete(group);
+      this.syncCuotasPage(group);
+      return;
+    }
+
+    // Lleva a la pagina donde empieza la primera cuota futura.
+    const visibles = this.getCuotasVisiblesIndexes(group).length;
+    this.cuotasFuturasExpandidas.add(group);
+    this.cuotasPageByGroup.set(group, Math.floor(visibles / this.cuotasPageSize) + 1);
+  }
+
+  /** Cuotas que se listan: pagadas, vencidas y del mes; al desplegar, tambien las futuras. */
+  private getCuotasVisiblesIndexes(group: ParticipanteDetalleForm): number[] {
+    const indices = this.getCuotasArray(group).controls.map((_cuota, index) => index);
+
+    if (this.isCuotasFuturasExpanded(group)) {
+      return indices;
+    }
+
+    const futuras = new Set(this.getCuotasFuturasIndexes(group));
+    return indices.filter((index) => !futuras.has(index));
+  }
+
+  getCuotasVisiblesCount(group: ParticipanteDetalleForm): number {
+    return this.getCuotasVisiblesIndexes(group).length;
+  }
+
   getPaginatedCuotas(group: ParticipanteDetalleForm): CuotaPageItem[] {
     const cuotasArray = this.getCuotasArray(group);
     const currentPage = this.getCuotasCurrentPage(group);
     const startIndex = (currentPage - 1) * this.cuotasPageSize;
 
-    return cuotasArray.controls
+    return this.getCuotasVisiblesIndexes(group)
       .slice(startIndex, startIndex + this.cuotasPageSize)
-      .map((control, offset) => ({
-        index: startIndex + offset,
-        control,
-      }));
+      .map((index) => ({ index, control: cuotasArray.at(index) }));
   }
 
   getCuotasCurrentPage(group: ParticipanteDetalleForm): number {
@@ -2808,11 +2878,11 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   getCuotasTotalPages(group: ParticipanteDetalleForm): number {
-    return Math.max(1, Math.ceil(this.getCuotasArray(group).length / this.cuotasPageSize));
+    return Math.max(1, Math.ceil(this.getCuotasVisiblesCount(group) / this.cuotasPageSize));
   }
 
   getCuotasPageStart(group: ParticipanteDetalleForm): number {
-    const totalCuotas = this.getCuotasArray(group).length;
+    const totalCuotas = this.getCuotasVisiblesCount(group);
 
     if (totalCuotas === 0) {
       return 0;
@@ -2824,7 +2894,7 @@ export class ListadoTransaccionesPage implements OnInit {
   getCuotasPageEnd(group: ParticipanteDetalleForm): number {
     return Math.min(
       this.getCuotasCurrentPage(group) * this.cuotasPageSize,
-      this.getCuotasArray(group).length,
+      this.getCuotasVisiblesCount(group),
     );
   }
 
@@ -2853,6 +2923,9 @@ export class ListadoTransaccionesPage implements OnInit {
     if (!this.canAddCuotaToParticipante(group)) {
       return;
     }
+
+    // La cuota nueva suele ser futura: se despliegan para que se vea.
+    this.cuotasFuturasExpandidas.add(group);
 
     if (this.hasAppliedPagosInEditor) {
       this.appendEditableCuotaForAppliedPayments(group);
