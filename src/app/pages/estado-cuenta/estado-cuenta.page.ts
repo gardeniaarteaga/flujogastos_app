@@ -88,7 +88,7 @@ export class EstadoCuentaPage implements OnInit {
   errorMessage = '';
   successMessage = '';
 
-  readonly pageSize = 6;
+  readonly pageSize = 12;
   currentPage = 1;
   selectedFilterFormaPago: number | null = null;
   selectedFilterMes: number | null = null;
