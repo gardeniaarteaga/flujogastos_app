@@ -206,14 +206,40 @@
   color: var(--color-text-soft);
 }
 
-.comparacion-item.tone-good {
-  border-color: rgba(22, 163, 74, 0.35);
-  background: rgba(22, 163, 74, 0.08);
+/* Mismos colores que los campos del formulario; intereses en el azul del template. */
+.comparacion-item.item-compras {
+  border-color: #fca5a5;
+  background: #fef2f2;
 }
 
-.comparacion-item.tone-warning {
-  border-color: rgba(217, 119, 6, 0.35);
-  background: rgba(217, 119, 6, 0.08);
+.comparacion-item.item-compras .comparacion-label {
+  color: #b91c1c;
+}
+
+.comparacion-item.item-pagos {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.comparacion-item.item-pagos .comparacion-label {
+  color: #15803d;
+}
+
+.comparacion-item.item-intereses {
+  border-color: #b3c6f5;
+  background: var(--color-primary-soft);
+}
+
+.comparacion-item.item-intereses .comparacion-label {
+  color: var(--color-primary-strong);
+}
+
+.diferencia-ok {
+  color: #15803d;
+}
+
+.diferencia-alerta {
+  color: #b91c1c;
 }
 
 td.tone-good {

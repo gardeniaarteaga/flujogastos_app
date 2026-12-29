@@ -198,25 +198,25 @@
             <strong>{{ resultado.total_deuda | number: '1.2-2' }}</strong>
           </div>
 
-          <div class="comparacion-item" [ngClass]="resultado.compras_diferencia === 0 ? 'tone-good' : 'tone-warning'">
+          <div class="comparacion-item item-compras">
             <span class="comparacion-label">Compras y retiros</span>
             <span>Estado de cuenta: {{ resultado.compras_estado_cuenta | number: '1.2-2' }}</span>
             <span>App: {{ resultado.compras_calculado | number: '1.2-2' }}</span>
-            <strong>Diferencia: {{ resultado.compras_diferencia | number: '1.2-2' }}</strong>
+            <strong [ngClass]="resultado.compras_diferencia === 0 ? 'diferencia-ok' : 'diferencia-alerta'">Diferencia: {{ resultado.compras_diferencia | number: '1.2-2' }}</strong>
           </div>
 
-          <div class="comparacion-item" [ngClass]="resultado.pagos_diferencia === 0 ? 'tone-good' : 'tone-warning'">
+          <div class="comparacion-item item-pagos">
             <span class="comparacion-label">Pagos / Acreditaciones</span>
             <span>Estado de cuenta: {{ resultado.pagos_acreditaciones | number: '1.2-2' }}</span>
             <span>App: {{ resultado.pagos_calculado | number: '1.2-2' }}</span>
-            <strong>Diferencia: {{ resultado.pagos_diferencia | number: '1.2-2' }}</strong>
+            <strong [ngClass]="resultado.pagos_diferencia === 0 ? 'diferencia-ok' : 'diferencia-alerta'">Diferencia: {{ resultado.pagos_diferencia | number: '1.2-2' }}</strong>
           </div>
 
-          <div class="comparacion-item" [ngClass]="resultado.intereses_diferencia === 0 ? 'tone-good' : 'tone-warning'">
+          <div class="comparacion-item item-intereses">
             <span class="comparacion-label">Intereses</span>
             <span>Estado de cuenta: {{ resultado.intereses_estado_cuenta | number: '1.2-2' }}</span>
             <span>App: {{ resultado.intereses_calculado | number: '1.2-2' }}</span>
-            <strong>Diferencia: {{ resultado.intereses_diferencia | number: '1.2-2' }}</strong>
+            <strong [ngClass]="resultado.intereses_diferencia === 0 ? 'diferencia-ok' : 'diferencia-alerta'">Diferencia: {{ resultado.intereses_diferencia | number: '1.2-2' }}</strong>
           </div>
         </div>
       </article>

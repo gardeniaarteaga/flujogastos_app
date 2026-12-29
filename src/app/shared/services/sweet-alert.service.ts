@@ -325,6 +325,67 @@ export class SweetAlertService {
     return result.isConfirmed && result.value ? result.value : null;
   }
 
+  /** Lista de opciones con casillas (ninguna marcada). Retorna los ids elegidos o null. */
+  async promptSeleccion(
+    title: string,
+    text: string,
+    items: { id: number; label: string }[],
+    confirmButtonText: string,
+  ): Promise<number[] | null> {
+    const casilla = (attrs: string, label: string): string => `
+      <label style="display:flex;align-items:center;gap:.6rem;padding:.4rem .2rem;font-size:.9rem;color:#33475b;cursor:pointer;">
+        <input type="checkbox" ${attrs} /> <span>${this.escapeHtml(label)}</span>
+      </label>
+    `;
+    const getCasillas = (): HTMLInputElement[] =>
+      Array.from(document.querySelectorAll<HTMLInputElement>('input[data-seleccion]'));
+
+    const result = await Swal.fire({
+      title,
+      html: `
+        <p style="margin:0 0 .8rem;font-size:.95rem;color:#5c6b77;">${this.escapeHtml(text)}</p>
+        <div style="text-align:left;">
+          <div style="font-weight:700;border-bottom:1px solid #dfe5ee;">${casilla('id="seleccion-todas"', 'Seleccionar todas')}</div>
+          <div style="max-height:16rem;overflow-y:auto;">
+            ${items.map((item) => casilla(`data-seleccion="${item.id}"`, item.label)).join('')}
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText,
+      cancelButtonText: 'Cancelar',
+      reverseButtons: true,
+      confirmButtonColor: '#2563eb',
+      cancelButtonColor: '#6b7280',
+      heightAuto: false,
+      didOpen: () => {
+        const todas = document.getElementById('seleccion-todas') as HTMLInputElement;
+        todas.addEventListener('change', () =>
+          getCasillas().forEach((item) => (item.checked = todas.checked)),
+        );
+        getCasillas().forEach((item) =>
+          item.addEventListener('change', () => {
+            todas.checked = getCasillas().every((casillaItem) => casillaItem.checked);
+          }),
+        );
+      },
+      preConfirm: () => {
+        const ids = getCasillas()
+          .filter((item) => item.checked)
+          .map((item) => Number(item.dataset['seleccion']));
+
+        if (ids.length === 0) {
+          Swal.showValidationMessage('Selecciona al menos una cuota.');
+          return false;
+        }
+
+        return ids;
+      },
+    });
+
+    return result.isConfirmed && result.value ? result.value : null;
+  }
+
   /**
    * Dialogo con dos opciones y cancelar.
    * Retorna 'confirm' (boton principal), 'deny' (boton secundario) o null si se cancela.

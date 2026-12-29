@@ -2372,6 +2372,132 @@ export class ListadoTransaccionesPage implements OnInit {
     );
   }
 
+  /** Cuotas guardadas de un participante que pueden pasar al titular (pagadas o no). */
+  private getCuotasParaPasarAlTitular(
+    group: ParticipanteDetalleForm,
+  ): ParticipanteDetalleListado[] {
+    if (
+      group.controls.es_titular.value ||
+      !this.isEditingSharedExpenseMode ||
+      this.isVariablePaymentTransactionInEditor ||
+      this.selectedTransaccion?.id_estado === ESTADO_TRANSACCION_ANULADA_ID
+    ) {
+      return [];
+    }
+
+    return this.editorDetallesOriginales
+      .filter(
+        (detalle) =>
+          detalle.id_participante === group.controls.id_participante.value &&
+          detalle.id_estado !== ESTADO_TRANSACCION_ANULADA_ID,
+      )
+      .sort((left, right) => left.numero_cuota - right.numero_cuota || left.id - right.id);
+  }
+
+  canPasarAlTitular(group: ParticipanteDetalleForm): boolean {
+    return this.getCuotasParaPasarAlTitular(group).length > 0;
+  }
+
+  /**
+   * Pasa cuotas de un participante al titular. Se guarda de inmediato en el API, que
+   * conserva cada registro y solo cambia la persona.
+   */
+  async pasarAlTitular(group: ParticipanteDetalleForm): Promise<void> {
+    const cuotas = this.getCuotasParaPasarAlTitular(group);
+    const idTransaccion = this.editingTransaccionId;
+
+    if (cuotas.length === 0 || idTransaccion === null || this.saving) {
+      return;
+    }
+
+    const participantesGuardados = new Set(
+      this.editorDetallesOriginales
+        .filter((detalle) => !detalle.es_titular)
+        .map((detalle) => detalle.id_participante),
+    );
+
+    if (
+      this.hasCambiosSinGuardarEnEditor(cuotas) ||
+      this.getAdditionalParticipants().length !== participantesGuardados.size
+    ) {
+      await this.alerts.warning(
+        'Cambios sin guardar',
+        'Guarda primero los cambios de la transaccion y luego pasa los pagos al titular.',
+      );
+      return;
+    }
+
+    const nombre = group.controls.nombre_mostrado.value || 'el participante';
+    const describir = (cuota: ParticipanteDetalleListado): string =>
+      `Cuota ${cuota.numero_cuota} - ` +
+      `${this.getFechaProgramadaDisplay(cuota.fecha_programada) || 'sin fecha'} - ` +
+      `$${Number(cuota.monto).toFixed(2)} (${this.getEstadoDisplayLabel(cuota.nombre_estado)})`;
+    const aviso =
+      'Se conservan monto, fechas, pagos y referencia; solo cambia la persona. ' +
+      'Se guarda de inmediato.';
+    let ids: number[] | null;
+
+    if (cuotas.length === 1) {
+      const confirmado = await this.alerts.confirm(
+        'Pasar al titular',
+        `${nombre}: ${describir(cuotas[0])}. ${aviso}`,
+        'Pasar al titular',
+        { confirmButtonColor: '#2563eb' },
+      );
+      ids = confirmado ? [cuotas[0].id] : null;
+    } else {
+      ids = await this.alerts.promptSeleccion(
+        'Pasar al titular',
+        `Elige las cuotas de ${nombre} que pasan al titular. ${aviso}`,
+        cuotas.map((cuota) => ({ id: cuota.id, label: describir(cuota) })),
+        'Pasar al titular',
+      );
+    }
+
+    if (!ids || !this.editModalOpen || this.editingTransaccionId !== idTransaccion) {
+      return;
+    }
+
+    this.saving = true;
+    this.cdr.detectChanges();
+
+    try {
+      await firstValueFrom(
+        this.http
+          .patch(
+            `${this.apiUrl}/${idTransaccion}/pasar-al-titular`,
+            { ids_detalle: ids },
+            { params: { id_usuario: this.currentUserIdValue } },
+          )
+          .pipe(timeout(10000)),
+      );
+      await this.loadTransacciones();
+
+      const actualizada = this.transacciones.find(
+        (item) => item.id_transaccion === idTransaccion,
+      );
+
+      if (actualizada) {
+        this.loadTransaccionIntoEditor(actualizada, false);
+      } else {
+        this.closeEditModal();
+      }
+
+      await this.alerts.success(
+        'Pagos pasados al titular',
+        ids.length === 1
+          ? 'Se paso 1 cuota al titular.'
+          : `Se pasaron ${ids.length} cuotas al titular.`,
+      );
+    } catch (error) {
+      this.errorMessage = this.getErrorMessage(error, 'No se pudieron pasar las cuotas.');
+      await this.alerts.error('No se pudo guardar', this.errorMessage);
+    } finally {
+      this.saving = false;
+      this.cdr.detectChanges();
+    }
+  }
+
   /**
    * Pagos fijos de una sola persona: agrega meses con el mismo monto de la ultima cuota.
    * Se guarda de inmediato en el API, que solo anade cuotas al final; el guardado normal

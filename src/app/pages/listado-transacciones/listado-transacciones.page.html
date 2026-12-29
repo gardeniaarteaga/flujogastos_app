@@ -2192,6 +2192,16 @@
                         {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }}
                       </button>
                       <button
+                        *ngIf="canPasarAlTitular(participanteGroup)"
+                        type="button"
+                        class="secondary-button table-button"
+                        title="Pasa pagos de este participante al titular sin perder su registro"
+                        [disabled]="saving"
+                        (click)="pasarAlTitular(participanteGroup)"
+                      >
+                        Pasar al titular
+                      </button>
+                      <button
                         *ngIf="!participanteGroup.controls.es_titular.value"
                         type="button"
                         class="secondary-button table-button"
