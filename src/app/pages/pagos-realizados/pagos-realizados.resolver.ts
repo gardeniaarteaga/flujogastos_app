@@ -28,7 +28,7 @@ export const pagosEstadoResolver: ResolveFn<PagosEstadoResolvedData | null> = as
       firstValueFrom(
         http
           .get<unknown[]>(transaccionesUrl, {
-            params: { id_usuario: currentUserId },
+            params: { id_usuario: currentUserId, incluir_historial: true },
           })
           .pipe(timeout(timeoutMs)),
       ),

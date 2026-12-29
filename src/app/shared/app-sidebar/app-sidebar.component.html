@@ -96,6 +96,9 @@
           <a *ngIf="isAdminSession" class="submenu-item submenu-item-child" routerLink="/cierre-anual" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
             Cierre anual
           </a>
+          <a *ngIf="isAdminSession" class="submenu-item submenu-item-child" routerLink="/notificaciones-leidas" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+            Borrar notificaciones
+          </a>
         </div>
       </details>
       <a *ngIf="isAdminSession" class="submenu-item" routerLink="/usuarios" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">

@@ -19,8 +19,9 @@
           @if (unreadNotifications > 0) {
             <span
               class="toolbar-pill alert notification-counter"
-              [class.notification-counter-received]="hasUnreadReceivedPaymentNotifications()"
-              [class.notification-counter-assigned]="!hasUnreadReceivedPaymentNotifications() && hasUnreadAssignedPaymentNotifications()"
+              [class.notification-counter-debt-paid]="hasUnreadDebtPaidNotifications()"
+              [class.notification-counter-received]="!hasUnreadDebtPaidNotifications() && hasUnreadReceivedPaymentNotifications()"
+              [class.notification-counter-assigned]="!hasUnreadDebtPaidNotifications() && !hasUnreadReceivedPaymentNotifications() && hasUnreadAssignedPaymentNotifications()"
             >
               {{ unreadNotifications }}
             </span>
@@ -46,6 +47,7 @@
                   <article
                     class="notification-item"
                     [class.is-unread]="!notification.leida"
+                    [class.is-debt-paid]="isDebtPaidNotification(notification)"
                     [class.is-payment-received]="isReceivedPaymentNotificationItem(notification)"
                     [class.is-payment-assigned]="isAssignedPaymentNotificationItem(notification)"
                   >

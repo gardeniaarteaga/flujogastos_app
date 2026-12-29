@@ -42,6 +42,10 @@ const loadParticipantesPage = () =>
   );
 const loadCierreAnualPage = () =>
   import('./pages/cierre-anual/cierre-anual.page').then((module) => module.CierreAnualPage);
+const loadNotificacionesLeidasPage = () =>
+  import('./pages/notificaciones-leidas/notificaciones-leidas.page').then(
+    (module) => module.NotificacionesLeidasPage,
+  );
 const loadUsuariosPage = () =>
   import('./pages/usuarios/usuarios.page').then((module) => module.UsuariosPage);
 const loadPerfilPage = () =>
@@ -132,6 +136,11 @@ export const routes: Routes = [
   { path: 'tipo-producto', loadComponent: loadTipoProductoPage },
   { path: 'participantes', loadComponent: loadParticipantesPage },
   { path: 'cierre-anual', loadComponent: loadCierreAnualPage, canActivate: [adminOnlyGuard] },
+  {
+    path: 'notificaciones-leidas',
+    loadComponent: loadNotificacionesLeidasPage,
+    canActivate: [adminOnlyGuard],
+  },
   { path: 'usuarios', loadComponent: loadUsuariosPage, canActivate: [adminOnlyGuard] },
   { path: 'perfil', loadComponent: loadPerfilPage },
   { path: '**', redirectTo: '' },

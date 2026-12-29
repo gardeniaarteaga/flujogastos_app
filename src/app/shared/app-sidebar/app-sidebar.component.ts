@@ -34,6 +34,7 @@ const MAINTENANCE_ROUTES = [
   '/tipo-entidad',
   '/tipo-producto',
   '/cierre-anual',
+  '/notificaciones-leidas',
   '/usuarios',
 ];
 
@@ -43,6 +44,7 @@ const OTHER_MAINTENANCE_ROUTES = [
   '/tipo-entidad',
   '/tipo-producto',
   '/cierre-anual',
+  '/notificaciones-leidas',
 ];
 
 const REPORTES_ROUTES = [

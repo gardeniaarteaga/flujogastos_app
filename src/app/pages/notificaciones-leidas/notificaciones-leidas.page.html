@@ -1,0 +1,46 @@
+<div class="module-page" [class.sidebar-collapsed]="sidebarCollapsed">
+  <aside class="sidebar" appSidebar [(collapsed)]="sidebarCollapsed"></aside>
+
+  <main class="content">
+    <app-session-strip></app-session-strip>
+
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Mantenimiento &middot; Administrador</p>
+        <h2>Borrar notificaciones leidas</h2>
+        <p class="lead">
+          Elimina de forma definitiva las notificaciones ya leidas de todos los usuarios. Las no
+          leidas se conservan.
+        </p>
+      </div>
+    </header>
+
+    <article class="panel">
+      <div class="panel-header">
+        <div>
+          <p class="panel-title">Notificaciones leidas</p>
+          <h3>{{ loading ? 'Consultando...' : total === null ? 'Sin datos' : total + ' para borrar' }}</h3>
+        </div>
+      </div>
+
+      <div class="panel-actions">
+        <button
+          type="button"
+          class="danger-button"
+          [disabled]="loading || deleting || !total"
+          (click)="borrarLeidas()"
+        >
+          {{ deleting ? 'Borrando...' : 'Borrar todas las leidas' }}
+        </button>
+        <button
+          type="button"
+          class="secondary-button"
+          [disabled]="loading || deleting"
+          (click)="loadTotal()"
+        >
+          Recargar
+        </button>
+      </div>
+    </article>
+  </main>
+</div>

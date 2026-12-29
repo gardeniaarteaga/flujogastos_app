@@ -23,6 +23,11 @@ export interface NotificacionesResumen {
   items: NotificacionItem[];
 }
 
+export interface AccionPendiente {
+  id_notificacion: number;
+  id_transaccion: number;
+}
+
 export interface MarcarTodasLeidasResponse {
   updated: number;
   ids_notificacion: number[];
@@ -61,6 +66,19 @@ export class NotificacionesService {
             id_usuario: idUsuario,
             limite,
           },
+        })
+        .pipe(timeout(this.timeoutMs)),
+    );
+  }
+
+  /** Avisos sin leer de ultima cuota pagada: falta finalizar o crear mas cuotas. */
+  async loadAccionesPendientes(): Promise<AccionPendiente[]> {
+    const idUsuario = await this.catalogosTransaccionService.syncCurrentUserId();
+
+    return firstValueFrom(
+      this.http
+        .get<AccionPendiente[]>(`${this.baseUrl}/acciones-pendientes`, {
+          params: { id_usuario: idUsuario },
         })
         .pipe(timeout(this.timeoutMs)),
     );

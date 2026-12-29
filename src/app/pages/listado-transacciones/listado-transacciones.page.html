@@ -757,9 +757,9 @@
                 class="table-row-action"
                 [class.is-active]="editingTransaccionId === transaccion.id_transaccion || detailModalTransaccion?.id_transaccion === transaccion.id_transaccion"
                 tabindex="0"
-                (click)="openDetailModal(transaccion)"
-                (keydown.enter)="openDetailModal(transaccion)"
-                (keydown.space)="$event.preventDefault(); openDetailModal(transaccion)"
+                (click)="openDetailDesdeListado(transaccion)"
+                (keydown.enter)="openDetailDesdeListado(transaccion)"
+                (keydown.space)="$event.preventDefault(); openDetailDesdeListado(transaccion)"
               >
                 <td class="col-id" data-label="ID">{{ transaccion.id_transaccion }}</td>
                 <td class="col-tipo" data-label="Tipo" style="text-align: center;">
@@ -879,9 +879,10 @@
                     <button
                       type="button"
                       class="icon-action-button detail"
-                      title="Detalle"
-                      aria-label="Detalle"
-                      (click)="openDetailModal(transaccion, $event)"
+                      [class.accion-pendiente]="tieneAccionPendiente(transaccion)"
+                      [attr.title]="tieneAccionPendiente(transaccion) ? 'Pagada: finaliza o crea mas cuotas' : 'Detalle'"
+                      [attr.aria-label]="tieneAccionPendiente(transaccion) ? 'Detalle. Pagada: finaliza o crea mas cuotas' : 'Detalle'"
+                      (click)="openDetailDesdeListado(transaccion, $event)"
                     >
                       <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path
@@ -2555,13 +2556,31 @@
             </div>
             <p *ngIf="getNotaEncabezadoModal(detailModalTransaccion) as notaEncabezado" style="margin:.25rem 0 0;font-size:.8rem;color:#6b7c93;font-style:italic;">{{ notaEncabezado }}</p>
           </div>
-          <button
-            type="button"
-            class="secondary-button compact-button"
-            (click)="closeDetailModal()"
-          >
-            Cerrar
-          </button>
+          <div class="header-actions">
+            <button
+              *ngIf="canRenovarCuotas(detailModalTransaccion)"
+              type="button"
+              class="secondary-button compact-button"
+              (click)="renovarDesdeDetalle()"
+            >
+              Crear mas cuotas
+            </button>
+            <button
+              *ngIf="detailModalTransaccion.ciclos_historial"
+              type="button"
+              class="secondary-button compact-button"
+              (click)="verHistorial(detailModalTransaccion)"
+            >
+              Ver historial ({{ detailModalTransaccion.ciclos_historial }})
+            </button>
+            <button
+              type="button"
+              class="secondary-button compact-button"
+              (click)="closeDetailModal()"
+            >
+              Cerrar
+            </button>
+          </div>
         </header>
 
         <p class="detail-modal-sender-text">
@@ -2742,6 +2761,61 @@
             </ng-container>
           </section>
         </div>
+      </section>
+    </div>
+
+    <div *ngIf="historialModal" class="payment-modal-backdrop" (click)="historialModal = null">
+      <section class="payment-modal" (click)="$event.stopPropagation()">
+        <header class="payment-modal-header">
+          <div>
+            <p class="panel-title">Historial de pagos #{{ historialModal.transaccion.id_transaccion }}</p>
+            <h3>{{ getTransaccionModalTitle(historialModal.transaccion) }}</h3>
+          </div>
+          <button type="button" class="secondary-button compact-button" (click)="historialModal = null">
+            Cerrar
+          </button>
+        </header>
+
+        <div *ngIf="historialModal.loading" class="empty-box compact-empty-box">Cargando historial...</div>
+        <div *ngIf="historialModal.error" class="empty-box compact-empty-box">{{ historialModal.error }}</div>
+
+        <section *ngFor="let ciclo of historialModal.ciclos" style="display:grid;gap:.5rem;margin-top:.75rem;">
+          <p style="margin:0;color:#33475b;font-size:.88rem;">
+            <strong>Ciclo {{ ciclo.ciclo }}</strong>
+            &middot; {{ ciclo.descripcion || 'Sin descripcion' }}
+            &middot; Fecha {{ ciclo.fecha | date: 'dd/MM/yyyy' }}
+            &middot; {{ ciclo.nombre_categoria || '-' }}
+            &middot; <strong>Total pagado: ${{ getCicloTotalPagado(ciclo) | number: '1.2-2' }}</strong>
+          </p>
+          <div class="table-wrap detail-table-wrap" style="margin:0;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Participante</th>
+                  <th>Cuota</th>
+                  <th>Fecha programada</th>
+                  <th>Fecha pago</th>
+                  <th>Forma de pago</th>
+                  <th>Pagado</th>
+                  <th>Inter&eacute;s</th>
+                  <th>Referencia</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let detalle of ciclo.participantes_detalle; trackBy: trackDetalleCuota">
+                  <td>{{ detalle.nombre_participante || '-' }}</td>
+                  <td>{{ detalle.numero_cuota }}/{{ detalle.total_cuotas }}</td>
+                  <td>{{ detalle.fecha_programada ? (detalle.fecha_programada | date: 'dd/MM/yyyy') : '' }}</td>
+                  <td>{{ detalle.fecha_pago ? (detalle.fecha_pago | date: 'dd/MM/yyyy') : '' }}</td>
+                  <td>{{ detalle.nombre_forma_pago || '-' }}</td>
+                  <td>${{ detalle.monto_pagado | number: '1.2-2' }}</td>
+                  <td>${{ detalle.interes_pagado | number: '1.2-2' }}</td>
+                  <td>{{ detalle.id_referencia_banco || '-' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </section>
     </div>
 

@@ -40,6 +40,12 @@ export class SessionStripComponent implements OnInit, OnDestroy {
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
 
+  hasUnreadDebtPaidNotifications(): boolean {
+    return this.notifications.some(
+      (notification) => !notification.leida && this.isDebtPaidNotification(notification),
+    );
+  }
+
   hasUnreadReceivedPaymentNotifications(): boolean {
     return this.notifications.some(
       (notification) => !notification.leida && this.isReceivedPaymentNotification(notification),
@@ -267,11 +273,20 @@ export class SessionStripComponent implements OnInit, OnDestroy {
       };
     }
 
-    if (this.isReceivedPaymentNotification(notification) && notification.id_transaccion) {
+    if (
+      (this.isDebtPaidNotification(notification) ||
+        this.isReceivedPaymentNotification(notification)) &&
+      notification.id_transaccion
+    ) {
       return {
         queryParams: {
           openDetail: 1,
           transactionId: notification.id_transaccion,
+          // El listado solo ofrece crear mas cuotas si toda la transaccion quedo pagada.
+          ...(this.isDebtPaidNotification(notification) ||
+          notification.titulo === 'Ultima cuota pagada'
+            ? { renovar: 1 }
+            : {}),
         },
       };
     }
@@ -279,7 +294,16 @@ export class SessionStripComponent implements OnInit, OnDestroy {
     return {};
   }
 
+  /** Un participante termino de pagar todas sus cuotas (azul). */
+  isDebtPaidNotification(notification: NotificacionItem): boolean {
+    return notification.tipo === 'DEUDA_CANCELADA';
+  }
+
   private isReceivedPaymentNotification(notification: NotificacionItem): boolean {
+    if (this.isDebtPaidNotification(notification)) {
+      return false;
+    }
+
     const searchableText = this.normalizeNotificationText(
       `${notification.tipo} ${notification.titulo} ${notification.mensaje}`,
     );
@@ -288,6 +312,10 @@ export class SessionStripComponent implements OnInit, OnDestroy {
   }
 
   private isAssignedPaymentNotification(notification: NotificacionItem): boolean {
+    if (this.isDebtPaidNotification(notification)) {
+      return false;
+    }
+
     const searchableText = this.normalizeNotificationText(
       `${notification.tipo} ${notification.titulo} ${notification.mensaje}`,
     );

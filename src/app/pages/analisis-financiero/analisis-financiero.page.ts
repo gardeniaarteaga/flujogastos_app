@@ -408,7 +408,7 @@ export class AnalisisFinancieroPage implements OnInit {
         firstValueFrom(
           this.http
             .get<TransaccionListado[]>(this.apiUrl, {
-              params: { id_usuario: this.currentUserId },
+              params: { id_usuario: this.currentUserId, incluir_historial: true },
             })
             .pipe(timeout(this.timeoutMs)),
         ),

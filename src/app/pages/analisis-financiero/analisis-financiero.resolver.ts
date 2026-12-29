@@ -28,7 +28,7 @@ export const analisisFinancieroResolver: ResolveFn<AnalisisFinancieroResolvedDat
       firstValueFrom(
         http
           .get<unknown[]>(transaccionesUrl, {
-            params: { id_usuario: currentUserId },
+            params: { id_usuario: currentUserId, incluir_historial: true },
           })
           .pipe(timeout(timeoutMs)),
       ),

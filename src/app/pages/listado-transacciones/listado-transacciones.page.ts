@@ -39,6 +39,7 @@ import {
   CatalogoTipoEntidad,
   CatalogosTransaccionService,
 } from '../../shared/services/catalogos-transaccion.service';
+import { NotificacionesService } from '../../shared/services/notificaciones.service';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
 import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
 
@@ -180,6 +181,9 @@ interface TransaccionListado {
   titular: string | null;
   cantidad_participantes: number;
   participantes_detalle: ParticipanteDetalleListado[];
+  /** Ciclos ya pagados guardados en el historial (misma transaccion renovada). */
+  ciclos_historial?: number;
+  ciclo?: number;
 }
 
 interface DetalleTransaccionListadoRow {
@@ -355,6 +359,9 @@ export class ListadoTransaccionesPage implements OnInit {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerts = inject(SweetAlertService);
+  private readonly notificacionesService = inject(NotificacionesService);
+  /** Avisos sin leer de ultima cuota pagada, por transaccion. */
+  private accionesPendientes = new Map<number, number[]>();
   private readonly catalogosService = inject(CatalogosTransaccionService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -676,6 +683,13 @@ export class ListadoTransaccionesPage implements OnInit {
     void this.reloadAll();
   }
 
+  historialModal: {
+    transaccion: TransaccionListado;
+    ciclos: TransaccionListado[];
+    loading: boolean;
+    error: string;
+  } | null = null;
+
   @HostListener('document:keydown.escape', ['$event'])
   handleEscapeKey(event: Event): void {
     // Escape en un dialogo (p. ej. pedir cantidad de cuotas) solo cierra el dialogo.
@@ -686,6 +700,12 @@ export class ListadoTransaccionesPage implements OnInit {
     if (this.particFilterMenuOpen) {
       event.preventDefault();
       this.particFilterMenuOpen = false;
+      return;
+    }
+
+    if (this.historialModal) {
+      event.preventDefault();
+      this.historialModal = null;
       return;
     }
 
@@ -790,7 +810,11 @@ export class ListadoTransaccionesPage implements OnInit {
       const estadoCoincideFiltro = !!estadoFiltro && estadoTransaccionFiltro === estadoFiltro;
       const descripcionTransaccion = this.normalizeText(transaccion.descripcion ?? '');
 
-      if (excluirPagadosActivo && estadoTransaccion === 'pagado') {
+      if (
+        excluirPagadosActivo &&
+        estadoTransaccion === 'pagado' &&
+        !this.tieneAccionPendiente(transaccion)
+      ) {
         return false;
       }
 
@@ -2451,6 +2475,281 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   /**
+   * Cuotas que se renovarian: las de quienes pagan. En pagos fijos se descarta la cuota
+   * en 0.00 que queda al titular sin participacion.
+   */
+  private getCuotasRenovables(transaccion: TransaccionListado): ParticipanteDetalleListado[] {
+    const activas = this.getParticipantesDetalleSafe(transaccion).filter(
+      (detalle) => detalle.id_estado !== ESTADO_TRANSACCION_ANULADA_ID,
+    );
+
+    if (Number(transaccion.id_tipo_cuota) === TIPO_CUOTA_VARIABLE_ID) {
+      return activas;
+    }
+
+    const conMonto = new Set(
+      activas
+        .filter((detalle) => this.toCents(detalle.monto) > 0)
+        .map((detalle) => detalle.id_participante),
+    );
+    return activas.filter((detalle) => conMonto.has(detalle.id_participante));
+  }
+
+  /** Gasto propio en estado PAGADO y con todas las cuotas de todos pagadas: se le pueden crear cuotas nuevas desde 1. */
+  canRenovarCuotas(transaccion: TransaccionListado | null): boolean {
+    if (
+      !transaccion?.es_propietario ||
+      this.getNormalizedEstadoListado(transaccion.nombre_estado) !== 'pagado' ||
+      this.isCreditoTransaccion(transaccion)
+    ) {
+      return false;
+    }
+
+    const cuotas = this.getCuotasRenovables(transaccion);
+
+    return (
+      cuotas.some((detalle) => this.toCents(detalle.monto) > 0) &&
+      cuotas.every(
+        (detalle) =>
+          this.toCents(detalle.saldo_pendiente) <= 0 &&
+          this.getNormalizedEstadoListado(detalle.nombre_estado ?? '') === 'pagado',
+      )
+    );
+  }
+
+  /** Pagada por completo y con aviso sin leer: falta finalizar o crear mas cuotas. */
+  tieneAccionPendiente(transaccion: TransaccionListado): boolean {
+    return (
+      this.accionesPendientes.has(transaccion.id_transaccion) &&
+      this.canRenovarCuotas(transaccion)
+    );
+  }
+
+  private async loadAccionesPendientes(): Promise<void> {
+    const pendientes = new Map<number, number[]>();
+
+    try {
+      for (const item of await this.notificacionesService.loadAccionesPendientes()) {
+        pendientes.set(item.id_transaccion, [
+          ...(pendientes.get(item.id_transaccion) ?? []),
+          item.id_notificacion,
+        ]);
+      }
+    } catch (error) {
+      console.error('No se pudieron cargar las acciones pendientes', error);
+      return;
+    }
+
+    this.accionesPendientes = pendientes;
+    this.cdr.detectChanges();
+  }
+
+  /** El titular ya decidio: marca sus avisos como leidos y quita el resaltado. */
+  private async resolverAccionPendiente(idTransaccion: number): Promise<void> {
+    const avisos = this.accionesPendientes.get(idTransaccion) ?? [];
+
+    try {
+      await Promise.all(avisos.map((id) => this.notificacionesService.markAsRead(id)));
+      this.accionesPendientes.delete(idTransaccion);
+    } catch (error) {
+      console.error('No se pudo marcar el aviso como leido', error);
+    }
+
+    this.cdr.detectChanges();
+  }
+
+  async openDetailDesdeListado(transaccion: TransaccionListado, event?: Event): Promise<void> {
+    const accionPendiente = this.tieneAccionPendiente(transaccion);
+    this.openDetailModal(transaccion, event);
+
+    if (!accionPendiente) {
+      return;
+    }
+
+    const decision = await this.alerts.choose(
+      'Transaccion pagada',
+      'Todas las cuotas estan pagadas. Puedes finalizarla o crear mas cuotas.',
+      'Crear mas cuotas',
+      'Finalizar',
+      { cancelButtonText: 'Decidir despues' },
+    );
+
+    if (decision === 'deny') {
+      await this.resolverAccionPendiente(transaccion.id_transaccion);
+      this.closeDetailModal();
+      this.cdr.detectChanges();
+    } else if (decision === 'confirm') {
+      await this.renovarDesdeDetalle();
+    }
+  }
+
+  /** Tras pagar la ultima cuota: finalizar (como siempre) o crear mas cuotas. */
+  private async ofrecerRenovacion(
+    transaccion: TransaccionListado,
+    mensajePago: string,
+    titulo = 'Pago aplicado',
+  ): Promise<boolean> {
+    const crear = await this.alerts.confirm(
+      titulo,
+      `${mensajePago} Era la ultima cuota pendiente. Puedes finalizar la transaccion o ` +
+        'crear mas cuotas desde la 1 con el mismo ID; lo pagado se guarda en su historial.',
+      'Crear mas cuotas',
+      { cancelButtonText: 'Finalizar', confirmButtonColor: '#2563eb', icon: 'success' },
+    );
+
+    return crear ? this.renovarCuotas(transaccion) : false;
+  }
+
+  /** Pide los datos y crea las cuotas nuevas. Retorna true si se renovo. */
+  private async renovarCuotas(transaccion: TransaccionListado): Promise<boolean> {
+    const cuotas = this.getCuotasRenovables(transaccion);
+    const esVariable = Number(transaccion.id_tipo_cuota) === TIPO_CUOTA_VARIABLE_ID;
+    const getFechas = (items: ParticipanteDetalleListado[]): string[] =>
+      Array.from(
+        new Set(
+          items.map((item) => this.normalizeDateOnly(item.fecha_programada)).filter(Boolean),
+        ),
+      ).sort();
+    const fechas = getFechas(cuotas);
+    const ultimaFecha = fechas[fechas.length - 1] ?? this.normalizeDateOnly(transaccion.fecha);
+    const patron = this.inferPatronDesdeFechas(fechas.length > 0 ? fechas : [ultimaFecha]);
+    const periodicidad =
+      fechas.length > 1
+        ? this.describeVariableCuotasPatron(patron)
+        : `era una sola cuota; se toma mensual, ${this.describeVariableCuotasPatron(patron)}`;
+    const personas = Array.from(new Set(cuotas.map((item) => item.id_participante))).map((id) => {
+      const propias = cuotas.filter((item) => item.id_participante === id);
+      const ultima = getFechas(propias).pop();
+      // Un pago parcial divide la cuota en dos con la misma fecha: juntas son lo pagado.
+      const montoCentavos = propias
+        .filter((item) => !ultima || this.normalizeDateOnly(item.fecha_programada) === ultima)
+        .reduce((sum, item) => sum + this.toCents(item.monto_pagado || item.monto), 0);
+
+      return {
+        id_participante: id,
+        nombre: propias[0].nombre_participante ?? 'Titular',
+        monto: esVariable ? 0 : montoCentavos / 100,
+      };
+    });
+
+    const calcularFechas = (fecha: string, cantidad: number): string[] => {
+      // En pagos mensuales las siguientes siguen el dia elegido, salvo que ese dia sea solo
+      // el recorte del dia habitual (28/02 en un pago que vence los 30).
+      const primera = this.parseIsoDate(fecha);
+      const esDiaHabitual =
+        this.formatDateInput(
+          this.createDateWithPreferredDay(
+            primera.getFullYear(),
+            primera.getMonth(),
+            patron.dia ?? primera.getDate(),
+          ),
+        ) === fecha;
+      const patronNuevo: VariableCuotasPatron =
+        patron.tipo === 'dia_mes' && !esDiaHabitual
+          ? { ...patron, dia: primera.getDate() }
+          : patron;
+      const fechasNuevas = [fecha];
+
+      while (fechasNuevas.length < cantidad) {
+        fechasNuevas.push(
+          this.getNextFechaPorPatron(fechasNuevas[fechasNuevas.length - 1], patronNuevo)!,
+        );
+      }
+
+      return fechasNuevas;
+    };
+
+    const datos = await this.alerts.promptRenovacionCuotas({
+      titulo: 'Crear mas cuotas',
+      texto: esVariable
+        ? 'Las cuotas se crean en 0.00; el monto de cada una se define despues, como en todo pago variable.'
+        : 'Se propone el mismo monto que se venia pagando. Puedes cambiarlo.',
+      periodicidad,
+      fechaSugerida: this.getNextFechaPorPatron(ultimaFecha, patron) ?? ultimaFecha,
+      maxCantidad: VARIABLE_CUOTAS_MAX_AGREGAR,
+      calcularFechaFin: (fecha, cantidad) => calcularFechas(fecha, cantidad).pop()!,
+      personas,
+      montosBloqueados: esVariable,
+    });
+
+    if (!datos) {
+      return false;
+    }
+
+    const fechasNuevas = calcularFechas(datos.fecha, datos.cantidad);
+
+    try {
+      await firstValueFrom(
+        this.http
+          .patch(
+            `${this.apiUrl}/${transaccion.id_transaccion}/renovar-cuotas`,
+            { fechas: fechasNuevas, ...(esVariable ? {} : { montos: datos.montos }) },
+            { params: { id_usuario: this.currentUserIdValue } },
+          )
+          .pipe(timeout(10000)),
+      );
+    } catch (error) {
+      await this.alerts.error(
+        'No se crearon las cuotas',
+        this.getErrorMessage(error, 'La transaccion quedo pagada, sin cuotas nuevas.'),
+      );
+      return false;
+    }
+
+    await this.resolverAccionPendiente(transaccion.id_transaccion);
+    await this.alerts.success(
+      'Cuotas creadas',
+      `La transaccion #${transaccion.id_transaccion} tiene ${datos.cantidad} ` +
+        `${datos.cantidad === 1 ? 'cuota nueva' : 'cuotas nuevas'} desde la 1. ` +
+        'Lo pagado quedo en su historial.',
+    );
+    return true;
+  }
+
+  async renovarDesdeDetalle(): Promise<void> {
+    const transaccion = this.detailModalTransaccion;
+
+    if (!transaccion || !this.canRenovarCuotas(transaccion)) {
+      return;
+    }
+
+    if (await this.renovarCuotas(transaccion)) {
+      this.closeDetailModal();
+      await this.loadTransacciones();
+    }
+  }
+
+  async verHistorial(transaccion: TransaccionListado): Promise<void> {
+    const modal = { transaccion, ciclos: [] as TransaccionListado[], loading: true, error: '' };
+    this.historialModal = modal;
+    this.cdr.detectChanges();
+
+    try {
+      modal.ciclos = await firstValueFrom(
+        this.http
+          .get<TransaccionListado[]>(`${this.apiUrl}/${transaccion.id_transaccion}/historial`, {
+            params: { id_usuario: this.currentUserIdValue },
+          })
+          .pipe(timeout(10000)),
+      );
+    } catch (error) {
+      modal.error = this.getErrorMessage(error, 'No se pudo cargar el historial.');
+    } finally {
+      modal.loading = false;
+      this.cdr.detectChanges();
+    }
+  }
+
+  getCicloTotalPagado(ciclo: TransaccionListado): number {
+    return (
+      ciclo.participantes_detalle.reduce(
+        (sum, item) => sum + this.toCents(item.monto_pagado) + this.toCents(item.interes_pagado),
+        0,
+      ) / 100
+    );
+  }
+
+  /**
    * Agrega `cantidad` cuotas en 0.00 al final para todos los participantes, sin tocar
    * montos ni fechas de las cuotas existentes. Las fechas continuan el patron indicado.
    */
@@ -3372,6 +3671,7 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   async loadTransacciones(userId = this.currentUserIdValue): Promise<void> {
+    void this.loadAccionesPendientes();
     this.loading = true;
     this.errorMessage = '';
 
@@ -3898,7 +4198,24 @@ export class ListadoTransaccionesPage implements OnInit {
       this.clearQuickPayBulkSelection();
       await this.loadTransacciones();
       this.successMessage = `Se marcaron ${selectedRows.length} cuotas como pagadas por $${totalCancelado.toFixed(2)}. El detalle se actualizo correctamente.`;
-      await this.alerts.success('Pagos aplicados', this.successMessage);
+      const idsPagados = new Set(selectedRows.map((row) => row.transaccion.id_transaccion));
+      const terminadas = this.transacciones.filter(
+        (item) => idsPagados.has(item.id_transaccion) && this.canRenovarCuotas(item),
+      );
+
+      if (terminadas.length === 1) {
+        if (await this.ofrecerRenovacion(terminadas[0], this.successMessage)) {
+          await this.loadTransacciones();
+        }
+      } else {
+        await this.alerts.success(
+          'Pagos aplicados',
+          terminadas.length === 0
+            ? this.successMessage
+            : `${this.successMessage} ${terminadas.length} transacciones quedaron pagadas por completo; ` +
+                'para crearles mas cuotas abre su detalle en el listado.',
+        );
+      }
     } catch (error) {
       this.clearQuickPayBulkSelection();
       await this.loadTransacciones();
@@ -7812,16 +8129,21 @@ export class ListadoTransaccionesPage implements OnInit {
       delete payload.cuotas_actualizadas;
     }
 
-    await firstValueFrom(
+    const actualizada = await firstValueFrom(
       this.http
-        .patch(`${this.apiUrl}/${this.editingTransaccionId}/aplicar-pagos`, payload, {
+        .patch<TransaccionListado>(`${this.apiUrl}/${this.editingTransaccionId}/aplicar-pagos`, payload, {
           params: { id_usuario: this.currentUserIdValue },
         })
         .pipe(timeout(10000)),
     );
 
     this.successMessage = successMessage;
-    await this.alerts.success('Pago aplicado', this.successMessage);
+
+    if (this.canRenovarCuotas(actualizada)) {
+      await this.ofrecerRenovacion(actualizada, this.successMessage);
+    } else {
+      await this.alerts.success('Pago aplicado', this.successMessage);
+    }
 
     try {
       await this.loadTransacciones();
@@ -12279,17 +12601,32 @@ export class ListadoTransaccionesPage implements OnInit {
     }
 
     this.autoOpenDetailHandledKey = requestKey;
+    const ofrecerCuotas = this.route.snapshot.queryParamMap.get('renovar') === '1';
+    let porRenovar: TransaccionListado | null = null;
 
     try {
       const transaccion = await firstValueFrom(
         this.http.get<TransaccionListado>(`${this.apiUrl}/${transactionId}`).pipe(timeout(10000)),
       );
       this.openDetailModal(transaccion);
+      porRenovar = ofrecerCuotas && this.canRenovarCuotas(transaccion) ? transaccion : null;
     } catch (error) {
       console.error('Error abriendo el detalle de la transaccion desde la notificacion', error);
     }
 
     await this.clearAutoOpenDetailRequestFromUrl();
+
+    if (
+      porRenovar &&
+      (await this.ofrecerRenovacion(
+        porRenovar,
+        `Un participante pago su parte de ${this.getTransaccionModalTitle(porRenovar)}.`,
+        'Ultima cuota pagada',
+      ))
+    ) {
+      this.closeDetailModal();
+      await this.loadTransacciones();
+    }
   }
 
   private async clearAutoOpenDetailRequestFromUrl(): Promise<void> {
@@ -12298,6 +12635,7 @@ export class ListadoTransaccionesPage implements OnInit {
       queryParams: {
         openDetail: null,
         transactionId: null,
+        renovar: null,
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,

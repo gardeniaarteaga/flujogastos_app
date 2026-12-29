@@ -152,6 +152,13 @@
   box-shadow: 0 0.6rem 1.1rem rgba(220, 38, 38, 0.28);
 }
 
+.notification-counter.notification-counter-debt-paid {
+  border-color: #dbeafe;
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  color: #ffffff;
+  box-shadow: 0 0.6rem 1.1rem rgba(37, 99, 235, 0.28);
+}
+
 .notifications-panel {
   position: absolute;
   top: calc(100% + 0.7rem);
@@ -248,6 +255,21 @@
 
 .notification-item.is-payment-assigned span {
   color: #b91c1c;
+}
+
+.notification-item.is-debt-paid,
+.notification-item.is-unread.is-debt-paid {
+  border-color: rgba(37, 99, 235, 0.4);
+  background: linear-gradient(180deg, #dbeafe 0%, #eff6ff 100%);
+}
+
+.notification-item.is-debt-paid strong {
+  color: #1e3a8a;
+}
+
+.notification-item.is-debt-paid p,
+.notification-item.is-debt-paid span {
+  color: #1d4ed8;
 }
 
 .notification-open {

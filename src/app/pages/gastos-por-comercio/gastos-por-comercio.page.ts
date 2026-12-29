@@ -694,7 +694,9 @@ export class GastosPorComercioPage implements OnInit {
         this.catalogosService.loadCatalogos(true),
         firstValueFrom(
           this.http
-            .get<TransaccionListado[]>(this.apiUrl, { params: { id_usuario: this.currentUserId } })
+            .get<TransaccionListado[]>(this.apiUrl, {
+              params: { id_usuario: this.currentUserId, incluir_historial: true },
+            })
             .pipe(timeout(this.timeoutMs)),
         ),
       ]);

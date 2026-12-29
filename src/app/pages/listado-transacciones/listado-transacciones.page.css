@@ -198,6 +198,15 @@
   color: #2457b8;
 }
 
+.icon-action-button.detail.accion-pendiente,
+.icon-action-button.detail.accion-pendiente:hover:not(:disabled),
+.icon-action-button.detail.accion-pendiente:focus-visible:not(:disabled) {
+  background: var(--color-primary);
+  border-color: var(--color-primary-strong);
+  color: #ffffff;
+  box-shadow: 0 0 0 0.22rem rgba(63, 106, 216, 0.3);
+}
+
 .icon-action-button.edit:hover:not(:disabled),
 .icon-action-button.edit:focus-visible:not(:disabled) {
   background: #fff4e8;
