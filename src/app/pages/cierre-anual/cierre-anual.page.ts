@@ -1,4 +1,4 @@
-import { DecimalPipe, NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
+import { NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, HostListener, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -8,13 +8,14 @@ import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.compon
 import { apiUrl } from '../../shared/config/api.config';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
+import { FiltroTipoComponent } from './filtro-tipo.component';
+import { MontoSignoComponent } from './monto-signo.component';
 import {
   agruparPorTipo,
   FiltroTipoMovimiento,
   getTipoMovimiento,
   GrupoTipo,
   TipoMovimiento,
-  TIPOS_MOVIMIENTO,
 } from './tipo-movimiento';
 
 /**
@@ -138,7 +139,8 @@ const ANIOS_HACIA_ATRAS = 5;
     NgIf,
     NgFor,
     NgTemplateOutlet,
-    DecimalPipe,
+    FiltroTipoComponent,
+    MontoSignoComponent,
     SessionStripComponent,
     AppSidebarComponent,
   ],
@@ -161,8 +163,6 @@ export class CierreAnualPage {
     acumulada: 'Se suma',
     sin_cambios: 'Sin cambios',
   };
-
-  readonly tiposMovimiento = TIPOS_MOVIMIENTO;
 
   sidebarCollapsed = false;
   anioSeleccionado = new Date().getFullYear();
@@ -209,6 +209,11 @@ export class CierreAnualPage {
       }),
       { monto: 0, pagado: 0, intereses: 0, total: 0 },
     );
+  }
+
+  /** Tipo de la fila abierta en el modal. */
+  get tipoDetalle(): TipoMovimiento {
+    return this.detalleModal ? getTipoMovimiento(this.detalleModal.fila) : 'debito';
   }
 
   @HostListener('document:keydown.escape')

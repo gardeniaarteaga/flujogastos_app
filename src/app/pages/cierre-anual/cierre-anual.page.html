@@ -39,16 +39,12 @@
           </div>
 
           <div class="field">
-            <label for="cierre_tipo">Tipo</label>
-            <select
-              id="cierre_tipo"
-              [(ngModel)]="tipoSeleccionado"
-              (ngModelChange)="onTipoChange()"
+            <label>Tipo</label>
+            <app-filtro-tipo
+              [(tipo)]="tipoSeleccionado"
+              (tipoChange)="onTipoChange()"
               [disabled]="loadingPreview || ejecutando"
-            >
-              <option value="">Todos</option>
-              <option *ngFor="let opcion of tiposMovimiento" [ngValue]="opcion.tipo">{{ opcion.nombre }}</option>
-            </select>
+            />
           </div>
 
           <button type="button" (click)="loadPreview()" [disabled]="loadingPreview || ejecutando">
@@ -108,11 +104,11 @@
                 </div>
                 <div class="cierre-stat">
                   <span>{{ grupo.tipo === 'credito' ? 'Monto ingresado' : 'Monto gastado' }}</span>
-                  <strong>${{ grupo.totales.gastado | number: '1.2-2' }}</strong>
+                  <strong><app-monto-signo [valor]="grupo.totales.gastado" [tipo]="grupo.tipo" /></strong>
                 </div>
                 <div class="cierre-stat">
                   <span>Total pagado</span>
-                  <strong>${{ grupo.totales.totalPagado | number: '1.2-2' }}</strong>
+                  <strong><app-monto-signo [valor]="grupo.totales.totalPagado" [tipo]="grupo.tipo" /></strong>
                 </div>
               </div>
             </div>
@@ -228,10 +224,10 @@
           <td>{{ item.nombre_tipo_transaccion || '-' }}</td>
           <td class="num">{{ item.cantidad_transacciones }}</td>
           <td class="num">{{ item.cantidad_cuotas }}</td>
-          <td class="num">${{ toNumber(item.monto_gastado) | number: '1.2-2' }}</td>
-          <td class="num">${{ toNumber(item.monto_pagado) | number: '1.2-2' }}</td>
-          <td class="num">${{ toNumber(item.intereses_pagados) | number: '1.2-2' }}</td>
-          <td class="num"><strong>${{ toNumber(item.total_pagado) | number: '1.2-2' }}</strong></td>
+          <td class="num"><app-monto-signo [valor]="toNumber(item.monto_gastado)" [tipo]="seccion.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="toNumber(item.monto_pagado)" [tipo]="seccion.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="toNumber(item.intereses_pagados)" [tipo]="seccion.tipo" /></td>
+          <td class="num"><strong><app-monto-signo [valor]="toNumber(item.total_pagado)" [tipo]="seccion.tipo" /></strong></td>
           <td *ngIf="conDetalle">
             <span
               *ngIf="estadoFila(item) as estado"
@@ -253,10 +249,10 @@
           <td colspan="5">Subtotal {{ seccion.tipo === 'credito' ? 'credito' : 'debito' }} {{ seccion.nombre }}</td>
           <td class="num">{{ seccion.transacciones ?? '-' }}</td>
           <td class="num">{{ seccion.totales.cuotas }}</td>
-          <td class="num">${{ seccion.totales.gastado | number: '1.2-2' }}</td>
-          <td class="num">${{ seccion.totales.pagado | number: '1.2-2' }}</td>
-          <td class="num">${{ seccion.totales.intereses | number: '1.2-2' }}</td>
-          <td class="num">${{ seccion.totales.totalPagado | number: '1.2-2' }}</td>
+          <td class="num"><app-monto-signo [valor]="seccion.totales.gastado" [tipo]="seccion.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="seccion.totales.pagado" [tipo]="seccion.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="seccion.totales.intereses" [tipo]="seccion.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="seccion.totales.totalPagado" [tipo]="seccion.tipo" /></td>
           <td *ngIf="conDetalle" colspan="2"></td>
         </tr>
       </tbody>
@@ -269,10 +265,10 @@
           <td colspan="5">Total {{ grupo.nombre }}</td>
           <td class="num">{{ grupo.transacciones ?? '-' }}</td>
           <td class="num">{{ grupo.totales.cuotas }}</td>
-          <td class="num">${{ grupo.totales.gastado | number: '1.2-2' }}</td>
-          <td class="num">${{ grupo.totales.pagado | number: '1.2-2' }}</td>
-          <td class="num">${{ grupo.totales.intereses | number: '1.2-2' }}</td>
-          <td class="num">${{ grupo.totales.totalPagado | number: '1.2-2' }}</td>
+          <td class="num"><app-monto-signo [valor]="grupo.totales.gastado" [tipo]="grupo.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="grupo.totales.pagado" [tipo]="grupo.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="grupo.totales.intereses" [tipo]="grupo.tipo" /></td>
+          <td class="num"><app-monto-signo [valor]="grupo.totales.totalPagado" [tipo]="grupo.tipo" /></td>
           <td *ngIf="conDetalle" colspan="2"></td>
         </tr>
       </tfoot>
@@ -323,10 +319,10 @@
             <td>{{ cuota.nombre_categoria || '-' }}</td>
             <td>{{ cuota.numero_cuota }}/{{ cuota.total_cuotas }}</td>
             <td class="cierre-fecha">{{ cuota.fecha_pago || '-' }}</td>
-            <td class="num">${{ toNumber(cuota.monto) | number: '1.2-2' }}</td>
-            <td class="num">${{ toNumber(cuota.monto_pagado) | number: '1.2-2' }}</td>
-            <td class="num">${{ toNumber(cuota.intereses_pagados) | number: '1.2-2' }}</td>
-            <td class="num">${{ toNumber(cuota.total_pagado) | number: '1.2-2' }}</td>
+            <td class="num"><app-monto-signo [valor]="toNumber(cuota.monto)" [tipo]="tipoDetalle" /></td>
+            <td class="num"><app-monto-signo [valor]="toNumber(cuota.monto_pagado)" [tipo]="tipoDetalle" /></td>
+            <td class="num"><app-monto-signo [valor]="toNumber(cuota.intereses_pagados)" [tipo]="tipoDetalle" /></td>
+            <td class="num"><app-monto-signo [valor]="toNumber(cuota.total_pagado)" [tipo]="tipoDetalle" /></td>
           </tr>
           <tr *ngIf="modal.items.length === 0">
             <td colspan="10" class="empty-text">Sin cuotas para esta fila.</td>
@@ -335,10 +331,10 @@
         <tfoot *ngIf="modal.items.length > 0">
           <tr class="cierre-total">
             <td colspan="6">Total ({{ modal.items.length }} cuotas)</td>
-            <td class="num">${{ detalleTotales.monto | number: '1.2-2' }}</td>
-            <td class="num">${{ detalleTotales.pagado | number: '1.2-2' }}</td>
-            <td class="num">${{ detalleTotales.intereses | number: '1.2-2' }}</td>
-            <td class="num">${{ detalleTotales.total | number: '1.2-2' }}</td>
+            <td class="num"><app-monto-signo [valor]="detalleTotales.monto" [tipo]="tipoDetalle" /></td>
+            <td class="num"><app-monto-signo [valor]="detalleTotales.pagado" [tipo]="tipoDetalle" /></td>
+            <td class="num"><app-monto-signo [valor]="detalleTotales.intereses" [tipo]="tipoDetalle" /></td>
+            <td class="num"><app-monto-signo [valor]="detalleTotales.total" [tipo]="tipoDetalle" /></td>
           </tr>
         </tfoot>
       </table>

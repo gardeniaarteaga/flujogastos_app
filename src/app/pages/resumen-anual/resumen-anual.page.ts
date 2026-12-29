@@ -1,4 +1,4 @@
-import { DecimalPipe, NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
+import { NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, HostListener, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -8,13 +8,14 @@ import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.compon
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
 import { getCurrentUserId } from '../../shared/user-profile';
+import { FiltroTipoComponent } from '../cierre-anual/filtro-tipo.component';
+import { MontoSignoComponent } from '../cierre-anual/monto-signo.component';
 import {
   agruparPorTipo,
   FiltroTipoMovimiento,
   getTipoMovimiento,
   GrupoTipo,
   TipoMovimiento,
-  TIPOS_MOVIMIENTO,
 } from '../cierre-anual/tipo-movimiento';
 
 /**
@@ -99,6 +100,7 @@ interface ResumenAnualDetalleItem {
   numero_cuota: number;
   total_cuotas: number;
   fecha_pago: string | null;
+  nombre_estado: string | null;
   monto: number | string;
   monto_pagado: number | string;
   intereses_generados: number | string;
@@ -149,7 +151,8 @@ const ANIOS_HACIA_ATRAS = 1;
     NgIf,
     NgFor,
     NgTemplateOutlet,
-    DecimalPipe,
+    FiltroTipoComponent,
+    MontoSignoComponent,
     SessionStripComponent,
     AppSidebarComponent,
   ],
@@ -165,8 +168,6 @@ export class ResumenAnualPage {
     { length: ANIOS_HACIA_ATRAS + 1 },
     (_value, index) => new Date().getFullYear() - index,
   );
-
-  readonly tiposMovimiento = TIPOS_MOVIMIENTO;
 
   sidebarCollapsed = false;
   anioSeleccionado = new Date().getFullYear();
@@ -279,6 +280,11 @@ export class ResumenAnualPage {
 
   colapsarTodo(tabla: TablaResumen): void {
     this.seccionesAbiertas[tabla] = new Set<string>();
+  }
+
+  /** Tipo de la fila abierta en el modal. */
+  get tipoDetalle(): TipoMovimiento {
+    return this.detalleModal ? getTipoMovimiento(this.detalleModal.fila) : 'debito';
   }
 
   @HostListener('document:keydown.escape')
@@ -525,8 +531,11 @@ export class ResumenAnualPage {
 
       modal.items = (await Promise.all(consultas))
         .flat()
+        // Por fecha de pago; las cuotas sin pagar van al final.
         .sort(
           (left, right) =>
+            Number(!left.fecha_pago) - Number(!right.fecha_pago) ||
+            (left.fecha_pago ?? '').localeCompare(right.fecha_pago ?? '') ||
             left.fecha.localeCompare(right.fecha) ||
             left.id_transaccion - right.id_transaccion ||
             left.numero_cuota - right.numero_cuota ||
@@ -550,6 +559,20 @@ export class ResumenAnualPage {
   /** tipo_transaccion: 1 = Debito (gasto), 2 = Credito (ingreso). */
   private esCredito(item: ResumenAnualItem): boolean {
     return getTipoMovimiento(item) === 'credito';
+  }
+
+  getEstadoClass(nombreEstado: string | null): string {
+    const estado = this.normalizarNombre(nombreEstado ?? '');
+
+    if (estado.includes('PARCIAL')) {
+      return 'parcial';
+    }
+
+    if (estado.includes('PENDIENTE')) {
+      return 'pendiente';
+    }
+
+    return estado === 'PAGADO' ? 'pagado' : '';
   }
 
   cerrarDetalle(): void {
