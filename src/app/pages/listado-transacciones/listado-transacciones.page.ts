@@ -2527,12 +2527,19 @@ export class ListadoTransaccionesPage implements OnInit {
       ),
     ).sort();
     const ultimaFecha = fechas[fechas.length - 1] ?? null;
-    const cuotasUltimaFecha = ultimaFecha
-      ? cuotas.filter((cuota) => this.normalizeDateOnly(cuota.fecha_programada) === ultimaFecha)
-      : cuotas;
-    // Un pago parcial divide la cuota y deja el saldo con la misma fecha: el monto mayor
-    // de esa fecha es el valor original de la cuota.
-    const monto = Math.max(...cuotasUltimaFecha.map((cuota) => Number(cuota.monto)));
+    // Un pago parcial divide la cuota y deja el saldo con la misma fecha: juntas son el
+    // valor original. De las pagadas cuenta lo pagado, porque los pagos parciales antiguos
+    // conservan el monto completo en la primera parte.
+    const getMontoCentavos = (cuota: ParticipanteDetalleListado): number => {
+      const pagado = this.toCents(cuota.monto_pagado);
+      const esPagada = this.getNormalizedEstadoListado(cuota.nombre_estado ?? '') === 'pagado';
+      return esPagada && pagado > 0 ? pagado : this.toCents(cuota.monto);
+    };
+    const monto = ultimaFecha
+      ? cuotas
+          .filter((cuota) => this.normalizeDateOnly(cuota.fecha_programada) === ultimaFecha)
+          .reduce((sum, cuota) => sum + getMontoCentavos(cuota), 0) / 100
+      : Math.max(...cuotas.map((cuota) => Number(cuota.monto)));
     const patron = this.inferPatronDesdeFechas(fechas);
     const primeraFecha = this.getNextFechaPorPatron(ultimaFecha, patron);
 
