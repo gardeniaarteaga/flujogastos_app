@@ -139,6 +139,18 @@
   user-select: none;
 }
 
+/* Subtotales de la forma de pago: una linea por tipo (Debito y Credito). */
+.seccion-linea {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 1.9rem;
+}
+
+.col-tipo .seccion-linea {
+  justify-content: center;
+}
+
 .resumen-tabla .acordeon-header:hover td {
   background: #e0e7ff;
 }

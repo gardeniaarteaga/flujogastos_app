@@ -25,6 +25,25 @@ export interface GrupoTipo<TTotales> {
   transacciones: number | null;
 }
 
+/** Ordena las filas: primero Debito y luego Credito, sin cambiar el orden dentro de cada tipo. */
+export function ordenarPorTipo<TItem extends { id_tipo_transaccion: number }>(
+  items: TItem[],
+): TItem[] {
+  return TIPOS_MOVIMIENTO.flatMap(({ tipo }) =>
+    items.filter((item) => getTipoMovimiento(item) === tipo),
+  );
+}
+
+/** Clave para agrupar formas de pago por nombre, sin tildes, mayusculas ni espacios de mas. */
+export function normalizarNombre(nombre: string): string {
+  return nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
 /** Totaliza las filas por separado para cada tipo; omite los tipos sin filas. */
 export function agruparPorTipo<TItem extends { id_tipo_transaccion: number }, TTotales>(
   items: TItem[],

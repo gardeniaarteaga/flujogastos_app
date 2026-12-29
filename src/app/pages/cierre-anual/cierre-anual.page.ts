@@ -1,4 +1,4 @@
-import { NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
+import { DecimalPipe, NgFor, NgIf, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, HostListener, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -9,13 +9,13 @@ import { apiUrl } from '../../shared/config/api.config';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
 import { FiltroTipoComponent } from './filtro-tipo.component';
-import { MontoSignoComponent } from './monto-signo.component';
 import {
   agruparPorTipo,
   FiltroTipoMovimiento,
   getTipoMovimiento,
   GrupoTipo,
-  TipoMovimiento,
+  normalizarNombre,
+  ordenarPorTipo,
 } from './tipo-movimiento';
 
 /**
@@ -117,17 +117,15 @@ interface ConsolidadoTotales {
 }
 
 /**
- * Seccion de la tabla: un tipo (Debito o Credito) + forma de pago con su subtotal.
- * `transacciones` es el conteo de transacciones distintas (null si no se conoce):
+ * Seccion de la tabla: una forma de pago con sus filas y un subtotal por tipo (Debito
+ * y Credito no se suman). En `grupos`, `transacciones` es el conteo de transacciones distintas (null si no se conoce):
  * una transaccion repartida entre participantes aparece en varias filas.
  */
 interface SeccionFormaPago {
   key: string;
-  tipo: TipoMovimiento;
   nombre: string;
   items: ConsolidadoAnualItem[];
-  totales: ConsolidadoTotales;
-  transacciones: number | null;
+  grupos: GrupoTipo<ConsolidadoTotales>[];
 }
 
 const ANIOS_HACIA_ATRAS = 5;
@@ -140,7 +138,7 @@ const ANIOS_HACIA_ATRAS = 5;
     NgFor,
     NgTemplateOutlet,
     FiltroTipoComponent,
-    MontoSignoComponent,
+    DecimalPipe,
     SessionStripComponent,
     AppSidebarComponent,
   ],
@@ -209,11 +207,6 @@ export class CierreAnualPage {
       }),
       { monto: 0, pagado: 0, intereses: 0, total: 0 },
     );
-  }
-
-  /** Tipo de la fila abierta en el modal. */
-  get tipoDetalle(): TipoMovimiento {
-    return this.detalleModal ? getTipoMovimiento(this.detalleModal.fila) : 'debito';
   }
 
   @HostListener('document:keydown.escape')
@@ -426,6 +419,10 @@ export class CierreAnualPage {
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
+  esCredito(item: ConsolidadoAnualItem): boolean {
+    return getTipoMovimiento(item) === 'credito';
+  }
+
   trackSeccion = (_index: number, seccion: SeccionFormaPago): string => seccion.key;
 
   trackFila = (_index: number, item: ConsolidadoAnualItem): string => this.filaKey(item);
@@ -454,17 +451,11 @@ export class CierreAnualPage {
     }
 
     const resumen = this.filtrarPorTipo(this.preview.resumen);
-    const transaccionesPorSeccion = new Map<string, number>();
 
-    for (const item of this.preview.transacciones_por_forma_pago) {
-      const key = this.seccionKey(item);
-      transaccionesPorSeccion.set(
-        key,
-        (transaccionesPorSeccion.get(key) ?? 0) + item.transacciones,
-      );
-    }
-
-    this.previewSecciones = this.seccionarPorFormaPago(resumen, transaccionesPorSeccion);
+    this.previewSecciones = this.seccionarPorFormaPago(
+      resumen,
+      this.preview.transacciones_por_forma_pago,
+    );
     this.previewGrupos = agruparPorTipo(
       resumen,
       (items) => this.calcularTotales(items),
@@ -478,36 +469,40 @@ export class CierreAnualPage {
     this.consolidadoGrupos = agruparPorTipo(consolidado, (items) => this.calcularTotales(items));
   }
 
-  private seccionKey(item: { id_metodo_pago: number; id_tipo_transaccion: number }): string {
-    return `${getTipoMovimiento(item)}|${item.id_metodo_pago}`;
-  }
-
-  /** Agrupa las filas por tipo y forma de pago, cada seccion con su subtotal. */
+  /**
+   * Agrupa las filas por NOMBRE de forma de pago (cada usuario tiene sus propios
+   * registros, p. ej. varios "Efectivo"), con un subtotal por tipo en cada seccion.
+   */
   private seccionarPorFormaPago(
     items: ConsolidadoAnualItem[],
-    transaccionesPorSeccion?: Map<string, number>,
+    conteos?: CierreAnualPreview['transacciones_por_forma_pago'],
   ): SeccionFormaPago[] {
-    const secciones = new Map<string, ConsolidadoAnualItem[]>();
+    const secciones = new Map<string, { nombre: string; filas: ConsolidadoAnualItem[] }>();
 
     for (const item of items) {
-      const key = this.seccionKey(item);
-      secciones.set(key, [...(secciones.get(key) ?? []), item]);
+      const nombre = (item.nombre_metodo_pago ?? '').trim() || 'Sin forma de pago';
+      const key = normalizarNombre(nombre);
+      const seccion = secciones.get(key) ?? { nombre, filas: [] };
+      secciones.set(key, seccion);
+      seccion.filas.push(item);
     }
 
     return [...secciones.entries()]
-      .map(([key, filas]) => ({
-        key,
-        tipo: getTipoMovimiento(filas[0]),
-        nombre: filas[0].nombre_metodo_pago || 'Sin forma de pago',
-        items: filas,
-        totales: this.calcularTotales(filas),
-        transacciones: transaccionesPorSeccion?.get(key) ?? null,
-      }))
-      .sort(
-        (left, right) =>
-          Number(left.tipo === 'credito') - Number(right.tipo === 'credito') ||
-          left.nombre.localeCompare(right.nombre),
-      );
+      .map(([key, { nombre, filas }]) => {
+        const ids = new Set(filas.map((fila) => fila.id_metodo_pago));
+
+        return {
+          key,
+          nombre,
+          items: ordenarPorTipo(filas),
+          grupos: agruparPorTipo(
+            filas,
+            (delTipo) => this.calcularTotales(delTipo),
+            conteos?.filter((conteo) => ids.has(conteo.id_metodo_pago)),
+          ),
+        };
+      })
+      .sort((left, right) => left.nombre.localeCompare(right.nombre));
   }
 
   private calcularTotales(items: ConsolidadoAnualItem[]): ConsolidadoTotales {

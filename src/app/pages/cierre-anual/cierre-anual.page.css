@@ -83,6 +83,32 @@
   color: #0f7a43;
 }
 
+/* Columna Tipo: mismo circulo +/- del listado de transacciones. */
+.cierre-tabla .col-tipo {
+  text-align: center;
+}
+
+.tipo-signo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: #ffe1e5;
+  box-shadow: 0 0.2rem 0.45rem rgba(15, 23, 42, 0.12);
+  color: #d11a2a;
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.tipo-signo.credito {
+  background: #d9f7e5;
+  color: #0f8a4b;
+}
+
 .cierre-badge {
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
