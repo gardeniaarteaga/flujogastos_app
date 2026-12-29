@@ -9,7 +9,7 @@
         <p class="eyebrow">Reportes</p>
         <h2>Resumen anual</h2>
         <p class="lead">
-          Resumen por forma de pago de tus transacciones del año: lo gastado y lo que ya has pagado.
+          {{ usuariosDisponibles.length ? 'Resumen por forma de pago de las transacciones del año de todos los usuarios: lo gastado y lo pagado.' : 'Resumen por forma de pago de tus transacciones del año: lo gastado y lo que ya has pagado.' }}
         </p>
       </div>
     </header>
@@ -46,6 +46,18 @@
             >
               <option value="">Todos</option>
               <option *ngFor="let opcion of tiposMovimiento" [ngValue]="opcion.tipo">{{ opcion.nombre }}</option>
+            </select>
+          </div>
+          <div *ngIf="usuariosDisponibles.length > 0" class="field">
+            <label for="resumen_usuario">Usuario</label>
+            <select
+              id="resumen_usuario"
+              [(ngModel)]="usuarioSeleccionado"
+              (ngModelChange)="onUsuarioChange()"
+              [disabled]="loading"
+            >
+              <option [ngValue]="null">Todos</option>
+              <option *ngFor="let usuario of usuariosDisponibles" [ngValue]="usuario.id_usuario">{{ usuario.nombre }}</option>
             </select>
           </div>
           <div class="field resumen-participante">

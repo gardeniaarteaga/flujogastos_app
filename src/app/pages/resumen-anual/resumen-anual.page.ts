@@ -46,9 +46,20 @@ interface ResumenAnualItem {
   ids_metodo_pago?: number[];
 }
 
-/** Respuesta de GET cierre-anual/reporte (solo datos del usuario de la sesion). */
+type ParticipanteFila = Pick<
+  ResumenAnualItem,
+  'id_participante' | 'nombre_participante' | 'id_usuario' | 'nombre_usuario' | 'es_titular'
+>;
+
+/** Respuesta de GET cierre-anual/reporte: datos propios o, si es administrador, de todos. */
 interface ReporteAnualResponse {
   anio: number;
+  /** Usuario mostrado (null = todos, solo administrador). */
+  id_usuario_filtro: number | null;
+  /** Usuarios que puede elegir el administrador; vacio para los demas roles. */
+  usuarios: { id_usuario: number; nombre: string }[];
+  /** Catalogo de participantes: da el nombre y quien es titular. */
+  participantes: ParticipanteFila[];
   transacciones: number;
   cuotas: number;
   resumen: ResumenAnualItem[];
@@ -73,7 +84,7 @@ interface ParticipanteOpcion {
 }
 
 /**
- * Clave del usuario de la sesion en el filtro: junta su registro de titular con los
+ * Clave del usuario mostrado en el filtro de participante: junta su registro de titular con los
  * registros que otros usuarios crearon para compartirle transacciones.
  */
 const PARTICIPANTE_PROPIO = 'yo';
@@ -170,6 +181,10 @@ export class ResumenAnualPage {
 
   /** Filtro por tipo ('' = todos). */
   tipoSeleccionado: FiltroTipoMovimiento = '';
+
+  /** Filtro por usuario, solo administrador (null = todos). */
+  usuarioSeleccionado: number | null = null;
+  usuariosDisponibles: ReporteAnualResponse['usuarios'] = [];
 
   /** Filtro por participante ('' = todos). */
   participanteSeleccionado = '';
@@ -275,6 +290,10 @@ export class ResumenAnualPage {
     void this.loadReporte();
   }
 
+  onUsuarioChange(): void {
+    void this.loadReporte();
+  }
+
   onFiltroChange(): void {
     this.aplicarFiltros();
   }
@@ -332,26 +351,46 @@ export class ResumenAnualPage {
   }
 
   /**
-   * De las transacciones de otros usuarios el API solo devuelve las cuotas de la
-   * sesion, asi que esas filas siempre son propias.
+   * Viendo a un usuario, de las transacciones de otros el API solo devuelve sus
+   * cuotas, asi que esas filas siempre son propias. Viendo a todos (administrador)
+   * cada participante se distingue por su id.
    */
   private getParticipanteKey(
     item: Pick<ResumenAnualItem, 'id_usuario' | 'id_participante'>,
   ): string {
-    return item.id_usuario !== getCurrentUserId() ||
+    const idUsuario = this.reporte?.id_usuario_filtro ?? null;
+
+    if (idUsuario === null) {
+      return String(item.id_participante);
+    }
+
+    return item.id_usuario !== idUsuario ||
       this.idsParticipantePropio.has(item.id_participante)
       ? PARTICIPANTE_PROPIO
       : String(item.id_participante);
   }
 
-  private actualizarParticipantes(items: ResumenAnualItem[]): void {
-    const idUsuario = getCurrentUserId();
+  /** Opciones del filtro: solo participantes con cobros o ingresos en el anio. */
+  private actualizarParticipantes(movimientos: ParticipanteFila[]): void {
+    const catalogo = this.reporte?.participantes ?? [];
+    const items = [...catalogo, ...movimientos];
+    const idUsuario = this.reporte?.id_usuario_filtro ?? null;
+    // Manda el catalogo: una cuota puede estar marcada como titular aunque su
+    // participante sea otra persona, y no debe juntarse con el usuario.
+    const titularEnCatalogo = new Map(
+      catalogo.map((item) => [item.id_participante, item.es_titular]),
+    );
     this.idsParticipantePropio = new Set(
       items
-        .filter((item) => item.id_usuario === idUsuario && item.es_titular)
+        .filter(
+          (item) =>
+            item.id_usuario === idUsuario &&
+            (titularEnCatalogo.get(item.id_participante) ?? item.es_titular),
+        )
         .map((item) => item.id_participante),
     );
 
+    const conMovimientos = new Set(movimientos.map((item) => this.getParticipanteKey(item)));
     const opciones = new Map<string, string>();
     // Primero las filas propias: su nombre tiene prioridad sobre el que usan otros.
     for (const item of [
@@ -360,10 +399,15 @@ export class ResumenAnualPage {
     ]) {
       const key = this.getParticipanteKey(item);
 
-      if (!opciones.has(key)) {
+      if (conMovimientos.has(key) && !opciones.has(key)) {
+        const nombre =
+          item.nombre_participante?.trim() || `Participante ${item.id_participante}`;
+        // Con todos los usuarios los nombres se repiten: se indica de quien es.
         opciones.set(
           key,
-          item.nombre_participante?.trim() || `Participante ${item.id_participante}`,
+          idUsuario === null
+            ? `${nombre} (${item.nombre_usuario || 'Usuario ' + item.id_usuario})`
+            : nombre,
         );
       }
     }
@@ -387,7 +431,7 @@ export class ResumenAnualPage {
       const reporte = await firstValueFrom(
         this.http
           .get<ReporteAnualResponse>(`${this.apiUrl}/reporte`, {
-            params: { anio: this.anioSeleccionado },
+            params: { anio: this.anioSeleccionado, ...this.filtroUsuarioParams() },
           })
           .pipe(timeout(30000)),
       );
@@ -398,6 +442,13 @@ export class ResumenAnualPage {
 
       this.reporte = {
         ...reporte,
+        // Un API sin este campo solo devuelve datos del usuario de la sesion.
+        id_usuario_filtro:
+          reporte?.id_usuario_filtro === undefined
+            ? getCurrentUserId()
+            : reporte.id_usuario_filtro,
+        usuarios: Array.isArray(reporte?.usuarios) ? reporte.usuarios : [],
+        participantes: Array.isArray(reporte?.participantes) ? reporte.participantes : [],
         resumen: Array.isArray(reporte?.resumen) ? reporte.resumen : [],
         consolidado: Array.isArray(reporte?.consolidado) ? reporte.consolidado : [],
         transacciones_por_forma_pago: Array.isArray(reporte?.transacciones_por_forma_pago)
@@ -408,6 +459,7 @@ export class ResumenAnualPage {
           : [],
       };
 
+      this.usuariosDisponibles = this.reporte.usuarios;
       this.actualizarParticipantes([...this.reporte.resumen, ...this.reporte.consolidado]);
       this.aplicarFiltros();
     } catch (error) {
@@ -455,6 +507,7 @@ export class ResumenAnualPage {
                     id_participante: item.id_participante,
                     id_tipo_transaccion: item.id_tipo_transaccion,
                     id_metodo_pago: idMetodo,
+                    ...this.filtroUsuarioParams(),
                   },
                 })
                 .pipe(timeout(20000)),
@@ -486,6 +539,12 @@ export class ResumenAnualPage {
       modal.loading = false;
       this.cdr.detectChanges();
     }
+  }
+
+  private filtroUsuarioParams(): { id_usuario_filtro?: number } {
+    return this.usuarioSeleccionado === null
+      ? {}
+      : { id_usuario_filtro: this.usuarioSeleccionado };
   }
 
   /** tipo_transaccion: 1 = Debito (gasto), 2 = Credito (ingreso). */
