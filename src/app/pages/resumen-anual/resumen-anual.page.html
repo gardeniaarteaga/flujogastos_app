@@ -159,7 +159,7 @@
           <th>Participante</th>
           <th>Titular</th>
           <th class="col-tipo">Tipo</th>
-          <th class="num">Transacciones</th>
+          <th class="col-trans">Transacciones</th>
           <th class="num col-gastado">Gastado</th>
           <th class="num col-capital">Capital<br />pagado</th>
           <th class="num col-intereses">Intereses<br />pagados</th>
@@ -197,7 +197,7 @@
               >{{ grupo.tipo === 'credito' ? '+' : '-' }}</span>
             </div>
           </td>
-          <td class="num">
+          <td class="col-trans">
             <div *ngFor="let grupo of seccion.grupos" class="seccion-linea">{{ grupo.transacciones ?? '-' }}</div>
           </td>
           <td class="num col-gastado">
@@ -234,7 +234,7 @@
                 [attr.aria-label]="item.nombre_tipo_transaccion || '-'"
               >{{ esCredito(item) ? '+' : '-' }}</span>
             </td>
-            <td class="num">{{ item.cantidad_transacciones }}</td>
+            <td class="col-trans">{{ item.cantidad_transacciones }}</td>
             <td class="num col-gastado">${{ toNumber(item.monto_gastado) | number: '1.2-2' }}</td>
             <td class="num col-capital">${{ toNumber(item.monto_pagado) | number: '1.2-2' }}</td>
             <td class="num col-intereses">${{ toNumber(item.intereses_pagados) | number: '1.2-2' }}</td>
@@ -254,7 +254,7 @@
         </tr>
         <tr *ngFor="let grupo of grupos" class="cierre-total">
           <td colspan="5">Total {{ grupo.nombre }}</td>
-          <td class="num">{{ grupo.transacciones ?? '-' }}</td>
+          <td class="col-trans">{{ grupo.transacciones ?? '-' }}</td>
           <td class="num col-gastado">${{ grupo.totales.gastado | number: '1.2-2' }}</td>
           <td class="num col-capital">${{ grupo.totales.pagado | number: '1.2-2' }}</td>
           <td class="num col-intereses">${{ grupo.totales.intereses | number: '1.2-2' }}</td>

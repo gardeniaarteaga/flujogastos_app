@@ -147,8 +147,24 @@
   min-height: 1.9rem;
 }
 
-.col-tipo .seccion-linea {
+.col-tipo .seccion-linea,
+.col-trans .seccion-linea {
   justify-content: center;
+}
+
+/* Tipo y Transacciones juntas: solo el ancho necesario y poco espacio entre ambas. */
+.resumen-tabla .col-tipo,
+.resumen-tabla .col-trans {
+  width: 1%;
+  text-align: center;
+}
+
+.resumen-tabla .col-tipo {
+  padding-right: 0.25rem;
+}
+
+.resumen-tabla .col-trans {
+  padding-left: 0.25rem;
 }
 
 .resumen-tabla .acordeon-header:hover td {
