@@ -38,6 +38,19 @@
             </select>
           </div>
 
+          <div class="field">
+            <label for="cierre_tipo">Tipo</label>
+            <select
+              id="cierre_tipo"
+              [(ngModel)]="tipoSeleccionado"
+              (ngModelChange)="onTipoChange()"
+              [disabled]="loadingPreview || ejecutando"
+            >
+              <option value="">Todos</option>
+              <option *ngFor="let opcion of tiposMovimiento" [ngValue]="opcion.tipo">{{ opcion.nombre }}</option>
+            </select>
+          </div>
+
           <button type="button" (click)="loadPreview()" [disabled]="loadingPreview || ejecutando">
             {{ loadingPreview ? 'Consultando...' : 'Ver vista previa' }}
           </button>
@@ -47,6 +60,7 @@
           <li>Incluye las transacciones de todos los usuarios.</li>
           <li>Solo transacciones con fecha del anio seleccionado.</li>
           <li>La transaccion y todas sus cuotas deben estar en estado PAGADO. No se valida que los montos o intereses cuadren.</li>
+          <li>Debito y credito se totalizan por separado. El filtro de tipo solo cambia lo que se muestra: el cierre siempre incluye ambos.</li>
           <li>No se incluyen transacciones anuladas ni pagos variables con cuotas futuras.</li>
         </ul>
 
@@ -83,13 +97,23 @@
                 <span>Cuotas</span>
                 <strong>{{ preview.cuotas }}</strong>
               </div>
-              <div class="cierre-stat">
-                <span>Monto gastado</span>
-                <strong>${{ previewTotales.gastado | number: '1.2-2' }}</strong>
-              </div>
-              <div class="cierre-stat">
-                <span>Total pagado</span>
-                <strong>${{ previewTotales.totalPagado | number: '1.2-2' }}</strong>
+            </div>
+
+            <div *ngFor="let grupo of previewGrupos" class="cierre-grupo">
+              <span class="cierre-tipo" [class.credito]="grupo.tipo === 'credito'">{{ grupo.nombre }}</span>
+              <div class="cierre-stats">
+                <div class="cierre-stat">
+                  <span>Transacciones</span>
+                  <strong>{{ grupo.transacciones ?? '-' }}</strong>
+                </div>
+                <div class="cierre-stat">
+                  <span>{{ grupo.tipo === 'credito' ? 'Monto ingresado' : 'Monto gastado' }}</span>
+                  <strong>${{ grupo.totales.gastado | number: '1.2-2' }}</strong>
+                </div>
+                <div class="cierre-stat">
+                  <span>Total pagado</span>
+                  <strong>${{ grupo.totales.totalPagado | number: '1.2-2' }}</strong>
+                </div>
               </div>
             </div>
 
@@ -100,7 +124,7 @@
 
             <ng-container
               [ngTemplateOutlet]="tablaConsolidado"
-              [ngTemplateOutletContext]="{ secciones: previewSecciones, totales: previewTotales, transacciones: previewTransacciones, conDetalle: true }"
+              [ngTemplateOutletContext]="{ secciones: previewSecciones, grupos: previewGrupos, conDetalle: true }"
             ></ng-container>
 
             <div class="cierre-danger">
@@ -147,7 +171,7 @@
         <ng-container *ngIf="!loadingConsolidado && consolidado.length > 0">
           <ng-container
             [ngTemplateOutlet]="tablaConsolidado"
-            [ngTemplateOutletContext]="{ secciones: consolidadoSecciones, totales: consolidadoTotales, transacciones: null, conDetalle: false }"
+            [ngTemplateOutletContext]="{ secciones: consolidadoSecciones, grupos: consolidadoGrupos, conDetalle: false }"
           ></ng-container>
         </ng-container>
       </article>
@@ -159,8 +183,7 @@
 <ng-template
   #tablaConsolidado
   let-secciones="secciones"
-  let-totales="totales"
-  let-transacciones="transacciones"
+  let-grupos="grupos"
   let-conDetalle="conDetalle"
 >
   <div class="table-wrap">
@@ -186,6 +209,9 @@
       <tbody *ngFor="let seccion of secciones; trackBy: trackSeccion" class="cierre-seccion">
         <tr class="cierre-seccion-header">
           <td [attr.colspan]="conDetalle ? 13 : 11">
+            <span class="cierre-tipo" [class.credito]="seccion.tipo === 'credito'">
+              {{ seccion.tipo === 'credito' ? 'Credito' : 'Debito' }}
+            </span>
             Forma de pago: <strong>{{ seccion.nombre }}</strong>
           </td>
         </tr>
@@ -224,7 +250,7 @@
         </tr>
 
         <tr class="cierre-subtotal">
-          <td colspan="5">Subtotal {{ seccion.nombre }}</td>
+          <td colspan="5">Subtotal {{ seccion.tipo === 'credito' ? 'credito' : 'debito' }} {{ seccion.nombre }}</td>
           <td class="num">{{ seccion.transacciones ?? '-' }}</td>
           <td class="num">{{ seccion.totales.cuotas }}</td>
           <td class="num">${{ seccion.totales.gastado | number: '1.2-2' }}</td>
@@ -236,14 +262,17 @@
       </tbody>
 
       <tfoot>
-        <tr class="cierre-total">
-          <td colspan="5">Total general</td>
-          <td class="num">{{ transacciones ?? '-' }}</td>
-          <td class="num">{{ totales.cuotas }}</td>
-          <td class="num">${{ totales.gastado | number: '1.2-2' }}</td>
-          <td class="num">${{ totales.pagado | number: '1.2-2' }}</td>
-          <td class="num">${{ totales.intereses | number: '1.2-2' }}</td>
-          <td class="num">${{ totales.totalPagado | number: '1.2-2' }}</td>
+        <tr *ngIf="grupos.length === 0">
+          <td [attr.colspan]="conDetalle ? 13 : 11" class="empty-text">No hay movimientos del tipo seleccionado.</td>
+        </tr>
+        <tr *ngFor="let grupo of grupos" class="cierre-total">
+          <td colspan="5">Total {{ grupo.nombre }}</td>
+          <td class="num">{{ grupo.transacciones ?? '-' }}</td>
+          <td class="num">{{ grupo.totales.cuotas }}</td>
+          <td class="num">${{ grupo.totales.gastado | number: '1.2-2' }}</td>
+          <td class="num">${{ grupo.totales.pagado | number: '1.2-2' }}</td>
+          <td class="num">${{ grupo.totales.intereses | number: '1.2-2' }}</td>
+          <td class="num">${{ grupo.totales.totalPagado | number: '1.2-2' }}</td>
           <td *ngIf="conDetalle" colspan="2"></td>
         </tr>
       </tfoot>

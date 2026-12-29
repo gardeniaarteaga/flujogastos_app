@@ -58,6 +58,31 @@
   color: var(--color-heading, #0f172a);
 }
 
+/* Tarjetas de un solo tipo: Debito y Credito nunca se suman entre si. */
+.cierre-grupo {
+  margin-top: 1rem;
+}
+
+.cierre-grupo .cierre-stats {
+  margin-top: 0.5rem;
+}
+
+.cierre-tipo {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0.15rem 0.65rem;
+  border-radius: 999px;
+  background: #ffe1e5;
+  color: #b4111f;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.cierre-tipo.credito {
+  background: #d9f7e5;
+  color: #0f7a43;
+}
+
 .cierre-badge {
   padding: 0.15rem 0.6rem;
   border-radius: 999px;

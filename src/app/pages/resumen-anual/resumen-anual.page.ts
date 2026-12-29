@@ -8,6 +8,14 @@ import { AppSidebarComponent } from '../../shared/app-sidebar/app-sidebar.compon
 import { apiUrl } from '../../shared/config/api.config';
 import { SessionStripComponent } from '../../shared/session-strip/session-strip.component';
 import { getCurrentUserId } from '../../shared/user-profile';
+import {
+  agruparPorTipo,
+  FiltroTipoMovimiento,
+  getTipoMovimiento,
+  GrupoTipo,
+  TipoMovimiento,
+  TIPOS_MOVIMIENTO,
+} from '../cierre-anual/tipo-movimiento';
 
 /**
  * Fila del resumen anual: mismo formato que el consolidado del cierre anual.
@@ -44,10 +52,16 @@ interface ReporteAnualResponse {
   transacciones: number;
   cuotas: number;
   resumen: ResumenAnualItem[];
-  transacciones_por_forma_pago: { id_metodo_pago: number; transacciones: number }[];
+  transacciones_por_forma_pago: {
+    id_metodo_pago: number;
+    id_tipo_transaccion: number;
+    transacciones: number;
+  }[];
+  transacciones_por_tipo: { id_tipo_transaccion: number; transacciones: number }[];
   transacciones_por_participante?: {
     id_usuario: number;
     id_participante: number;
+    id_tipo_transaccion: number;
     transacciones: number;
   }[];
   consolidado: ResumenAnualItem[];
@@ -107,6 +121,7 @@ export type TablaResumen = 'resumen' | 'consolidado';
 
 interface SeccionFormaPago {
   key: string;
+  tipo: TipoMovimiento;
   nombre: string;
   items: ResumenAnualItem[];
   totales: ResumenTotales;
@@ -140,6 +155,8 @@ export class ResumenAnualPage {
     (_value, index) => new Date().getFullYear() - index,
   );
 
+  readonly tiposMovimiento = TIPOS_MOVIMIENTO;
+
   sidebarCollapsed = false;
   anioSeleccionado = new Date().getFullYear();
 
@@ -148,9 +165,11 @@ export class ResumenAnualPage {
 
   reporte: ReporteAnualResponse | null = null;
   resumenSecciones: SeccionFormaPago[] = [];
-  resumenTotales: ResumenTotales = this.totalesVacios();
-  /** Transacciones distintas segun el filtro de participante. */
-  resumenTransacciones = 0;
+  /** Totales por tipo: Debito y Credito no se suman entre si. */
+  resumenGrupos: GrupoTipo<ResumenTotales>[] = [];
+
+  /** Filtro por tipo ('' = todos). */
+  tipoSeleccionado: FiltroTipoMovimiento = '';
 
   /** Filtro por participante ('' = todos). */
   participanteSeleccionado = '';
@@ -158,7 +177,7 @@ export class ResumenAnualPage {
   private idsParticipantePropio = new Set<number>();
 
   consolidadoSecciones: SeccionFormaPago[] = [];
-  consolidadoTotales: ResumenTotales = this.totalesVacios();
+  consolidadoGrupos: GrupoTipo<ResumenTotales>[] = [];
 
   detalleModal: DetalleModal | null = null;
 
@@ -256,49 +275,57 @@ export class ResumenAnualPage {
     void this.loadReporte();
   }
 
-  onParticipanteChange(): void {
-    this.aplicarFiltroParticipante();
+  onFiltroChange(): void {
+    this.aplicarFiltros();
   }
 
-  /** Recalcula tarjetas y tablas con las filas del participante elegido (o todas). */
-  private aplicarFiltroParticipante(): void {
+  /** Recalcula tarjetas y tablas con las filas del participante y tipo elegidos. */
+  private aplicarFiltros(): void {
     if (!this.reporte) {
       return;
     }
 
     const participante = this.participanteSeleccionado;
+    const tipo = this.tipoSeleccionado;
     const filtrar = (items: ResumenAnualItem[]): ResumenAnualItem[] =>
-      participante
-        ? items.filter((item) => this.getParticipanteKey(item) === participante)
-        : items;
+      items.filter(
+        (item) =>
+          (!participante || this.getParticipanteKey(item) === participante) &&
+          (!tipo || getTipoMovimiento(item) === tipo),
+      );
+    const calcularTotales = (items: ResumenAnualItem[]) => this.calcularTotales(items);
     const resumen = filtrar(this.reporte.resumen);
     const consolidado = filtrar(this.reporte.consolidado);
-
-    this.resumenTotales = this.calcularTotales(resumen);
 
     if (participante) {
       this.resumenSecciones = this.seccionarPorFormaPago(resumen).map((seccion) => ({
         ...seccion,
         transacciones: seccion.totales.transacciones,
       }));
-      this.resumenTransacciones =
-        this.reporte.transacciones_por_participante
-          ?.filter((item) => this.getParticipanteKey(item) === participante)
-          .reduce((total, item) => total + item.transacciones, 0) ??
-        this.resumenTotales.transacciones;
+      this.resumenGrupos = agruparPorTipo(
+        resumen,
+        calcularTotales,
+        this.reporte.transacciones_por_participante?.filter(
+          (item) => this.getParticipanteKey(item) === participante,
+        ),
+      );
     } else {
       const transaccionesPorMetodo = new Map(
         this.reporte.transacciones_por_forma_pago.map((item) => [
-          String(item.id_metodo_pago),
+          `${item.id_metodo_pago}|${item.id_tipo_transaccion}`,
           item.transacciones,
         ]),
       );
       this.resumenSecciones = this.seccionarPorFormaPago(resumen, transaccionesPorMetodo);
-      this.resumenTransacciones = this.reporte.transacciones;
+      this.resumenGrupos = agruparPorTipo(
+        resumen,
+        calcularTotales,
+        this.reporte.transacciones_por_tipo,
+      );
     }
 
     this.consolidadoSecciones = this.seccionarPorFormaPago(consolidado);
-    this.consolidadoTotales = this.calcularTotales(consolidado);
+    this.consolidadoGrupos = agruparPorTipo(consolidado, calcularTotales);
     // Por defecto todas las formas de pago se muestran expandidas.
     this.expandirTodo('resumen');
     this.expandirTodo('consolidado');
@@ -376,10 +403,13 @@ export class ResumenAnualPage {
         transacciones_por_forma_pago: Array.isArray(reporte?.transacciones_por_forma_pago)
           ? reporte.transacciones_por_forma_pago
           : [],
+        transacciones_por_tipo: Array.isArray(reporte?.transacciones_por_tipo)
+          ? reporte.transacciones_por_tipo
+          : [],
       };
 
       this.actualizarParticipantes([...this.reporte.resumen, ...this.reporte.consolidado]);
-      this.aplicarFiltroParticipante();
+      this.aplicarFiltros();
     } catch (error) {
       if (requestId !== this.requestId) {
         return;
@@ -460,17 +490,7 @@ export class ResumenAnualPage {
 
   /** tipo_transaccion: 1 = Debito (gasto), 2 = Credito (ingreso). */
   private esCredito(item: ResumenAnualItem): boolean {
-    const nombre = this.normalizarNombre(item.nombre_tipo_transaccion ?? '');
-
-    if (nombre.includes('CREDITO')) {
-      return true;
-    }
-
-    if (nombre.includes('DEBITO')) {
-      return false;
-    }
-
-    return item.id_tipo_transaccion === 2;
+    return getTipoMovimiento(item) === 'credito';
   }
 
   cerrarDetalle(): void {
@@ -490,30 +510,43 @@ export class ResumenAnualPage {
   private limpiar(): void {
     this.reporte = null;
     this.resumenSecciones = [];
-    this.resumenTotales = this.totalesVacios();
-    this.resumenTransacciones = 0;
+    this.resumenGrupos = [];
     this.participantesDisponibles = [];
     this.consolidadoSecciones = [];
-    this.consolidadoTotales = this.totalesVacios();
+    this.consolidadoGrupos = [];
   }
 
   /**
-   * Agrupa las filas por NOMBRE de forma de pago (cada usuario tiene sus propios
-   * registros, p. ej. varios "Efectivo"): una sola seccion por nombre, y dentro
+   * Agrupa las filas por tipo (Debito o Credito) y NOMBRE de forma de pago (cada usuario
+   * tiene sus propios registros, p. ej. varios "Efectivo"): una sola seccion por ambos, y dentro
    * de ella se juntan las filas del mismo usuario + participante + tipo.
    */
   private seccionarPorFormaPago(
     items: ResumenAnualItem[],
     transaccionesPorMetodo?: Map<string, number>,
   ): SeccionFormaPago[] {
-    const secciones = new Map<string, { nombre: string; filas: Map<string, ResumenAnualItem>; ids: Set<number> }>();
+    const secciones = new Map<
+      string,
+      {
+        nombre: string;
+        tipo: TipoMovimiento;
+        filas: Map<string, ResumenAnualItem>;
+        ids: Set<string>;
+      }
+    >();
 
     for (const item of items) {
       const nombre = (item.nombre_metodo_pago ?? '').trim() || 'Sin forma de pago';
-      const key = this.normalizarNombre(nombre);
-      const seccion = secciones.get(key) ?? { nombre, filas: new Map(), ids: new Set<number>() };
+      const tipo = getTipoMovimiento(item);
+      const key = `${tipo}|${this.normalizarNombre(nombre)}`;
+      const seccion = secciones.get(key) ?? {
+        nombre,
+        tipo,
+        filas: new Map<string, ResumenAnualItem>(),
+        ids: new Set<string>(),
+      };
       secciones.set(key, seccion);
-      seccion.ids.add(item.id_metodo_pago);
+      seccion.ids.add(`${item.id_metodo_pago}|${item.id_tipo_transaccion}`);
 
       const filaKey = `${item.id_usuario}|${item.id_participante}|${item.id_tipo_transaccion}`;
       const actual = seccion.filas.get(filaKey);
@@ -544,20 +577,25 @@ export class ResumenAnualPage {
         const filas = [...seccion.filas.values()];
         const transacciones = transaccionesPorMetodo
           ? [...seccion.ids].reduce(
-              (total, id) => total + (transaccionesPorMetodo.get(String(id)) ?? 0),
+              (total, id) => total + (transaccionesPorMetodo.get(id) ?? 0),
               0,
             )
           : null;
 
         return {
           key,
+          tipo: seccion.tipo,
           nombre: seccion.nombre,
           items: filas,
           totales: this.calcularTotales(filas),
           transacciones,
         };
       })
-      .sort((left, right) => left.nombre.localeCompare(right.nombre));
+      .sort(
+        (left, right) =>
+          Number(left.tipo === 'credito') - Number(right.tipo === 'credito') ||
+          left.nombre.localeCompare(right.nombre),
+      );
   }
 
   private normalizarNombre(nombre: string): string {

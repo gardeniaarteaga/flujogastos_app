@@ -36,12 +36,24 @@
               <option *ngFor="let anio of aniosDisponibles" [ngValue]="anio">{{ anio }}</option>
             </select>
           </div>
+          <div class="field">
+            <label for="resumen_tipo">Tipo</label>
+            <select
+              id="resumen_tipo"
+              [(ngModel)]="tipoSeleccionado"
+              (ngModelChange)="onFiltroChange()"
+              [disabled]="loading"
+            >
+              <option value="">Todos</option>
+              <option *ngFor="let opcion of tiposMovimiento" [ngValue]="opcion.tipo">{{ opcion.nombre }}</option>
+            </select>
+          </div>
           <div class="field resumen-participante">
             <label for="resumen_participante">Participante</label>
             <select
               id="resumen_participante"
               [(ngModel)]="participanteSeleccionado"
-              (ngModelChange)="onParticipanteChange()"
+              (ngModelChange)="onFiltroChange()"
               [disabled]="loading || participantesDisponibles.length === 0"
             >
               <option value="">Todos</option>
@@ -61,26 +73,29 @@
           </div>
 
           <ng-container *ngIf="hayResumen">
-            <div class="cierre-stats resumen-stats">
-              <div class="cierre-stat resumen-stat stat-neutral">
-                <span>Transacciones</span>
-                <strong>{{ resumenTransacciones }}</strong>
-              </div>
-              <div class="cierre-stat resumen-stat stat-gastado">
-                <span>Monto gastado</span>
-                <strong>${{ resumenTotales.gastado | number: '1.2-2' }}</strong>
-              </div>
-              <div class="cierre-stat resumen-stat stat-capital">
-                <span>Capital pagado</span>
-                <strong>${{ resumenTotales.pagado | number: '1.2-2' }}</strong>
-              </div>
-              <div class="cierre-stat resumen-stat stat-intereses">
-                <span>Intereses pagados</span>
-                <strong>${{ resumenTotales.intereses | number: '1.2-2' }}</strong>
-              </div>
-              <div class="cierre-stat resumen-stat stat-total">
-                <span>Total pagado</span>
-                <strong>${{ resumenTotales.totalPagado | number: '1.2-2' }}</strong>
+            <div *ngFor="let grupo of resumenGrupos" class="cierre-grupo">
+              <span class="cierre-tipo" [class.credito]="grupo.tipo === 'credito'">{{ grupo.nombre }}</span>
+              <div class="cierre-stats resumen-stats">
+                <div class="cierre-stat resumen-stat stat-neutral">
+                  <span>Transacciones</span>
+                  <strong>{{ grupo.transacciones ?? '-' }}</strong>
+                </div>
+                <div class="cierre-stat resumen-stat stat-gastado">
+                  <span>{{ grupo.tipo === 'credito' ? 'Monto ingresado' : 'Monto gastado' }}</span>
+                  <strong>${{ grupo.totales.gastado | number: '1.2-2' }}</strong>
+                </div>
+                <div class="cierre-stat resumen-stat stat-capital">
+                  <span>Capital pagado</span>
+                  <strong>${{ grupo.totales.pagado | number: '1.2-2' }}</strong>
+                </div>
+                <div class="cierre-stat resumen-stat stat-intereses">
+                  <span>Intereses pagados</span>
+                  <strong>${{ grupo.totales.intereses | number: '1.2-2' }}</strong>
+                </div>
+                <div class="cierre-stat resumen-stat stat-total">
+                  <span>Total pagado</span>
+                  <strong>${{ grupo.totales.totalPagado | number: '1.2-2' }}</strong>
+                </div>
               </div>
             </div>
 
@@ -91,7 +106,7 @@
 
             <ng-container
               [ngTemplateOutlet]="tablaResumen"
-              [ngTemplateOutletContext]="{ tabla: 'resumen', secciones: resumenSecciones, totales: resumenTotales, transacciones: resumenTransacciones, conDetalle: true }"
+              [ngTemplateOutletContext]="{ tabla: 'resumen', secciones: resumenSecciones, grupos: resumenGrupos, conDetalle: true }"
             ></ng-container>
           </ng-container>
         </ng-container>
@@ -112,7 +127,7 @@
 
         <ng-container
           [ngTemplateOutlet]="tablaResumen"
-          [ngTemplateOutletContext]="{ tabla: 'consolidado', secciones: consolidadoSecciones, totales: consolidadoTotales, transacciones: null, conDetalle: false }"
+          [ngTemplateOutletContext]="{ tabla: 'consolidado', secciones: consolidadoSecciones, grupos: consolidadoGrupos, conDetalle: false }"
         ></ng-container>
       </article>
     </section>
@@ -124,8 +139,7 @@
   #tablaResumen
   let-tabla="tabla"
   let-secciones="secciones"
-  let-totales="totales"
-  let-transacciones="transacciones"
+  let-grupos="grupos"
   let-conDetalle="conDetalle"
 >
   <div class="table-wrap">
@@ -162,6 +176,9 @@
         >
           <td colspan="5">
             <span class="acordeon-caret" aria-hidden="true">&#9656;</span>
+            <span class="cierre-tipo" [class.credito]="seccion.tipo === 'credito'">
+              {{ seccion.tipo === 'credito' ? 'Credito' : 'Debito' }}
+            </span>
             <strong>{{ seccion.nombre }}</strong>
           </td>
           <td class="num">{{ seccion.transacciones ?? '-' }}</td>
@@ -198,13 +215,16 @@
       </tbody>
 
       <tfoot>
-        <tr class="cierre-total">
-          <td colspan="5">Total general</td>
-          <td class="num">{{ transacciones ?? '-' }}</td>
-          <td class="num col-gastado">${{ totales.gastado | number: '1.2-2' }}</td>
-          <td class="num col-capital">${{ totales.pagado | number: '1.2-2' }}</td>
-          <td class="num col-intereses">${{ totales.intereses | number: '1.2-2' }}</td>
-          <td class="num col-total">${{ totales.totalPagado | number: '1.2-2' }}</td>
+        <tr *ngIf="grupos.length === 0">
+          <td [attr.colspan]="conDetalle ? 11 : 10" class="empty-text">No hay movimientos con los filtros seleccionados.</td>
+        </tr>
+        <tr *ngFor="let grupo of grupos" class="cierre-total">
+          <td colspan="5">Total {{ grupo.nombre }}</td>
+          <td class="num">{{ grupo.transacciones ?? '-' }}</td>
+          <td class="num col-gastado">${{ grupo.totales.gastado | number: '1.2-2' }}</td>
+          <td class="num col-capital">${{ grupo.totales.pagado | number: '1.2-2' }}</td>
+          <td class="num col-intereses">${{ grupo.totales.intereses | number: '1.2-2' }}</td>
+          <td class="num col-total">${{ grupo.totales.totalPagado | number: '1.2-2' }}</td>
           <td *ngIf="conDetalle"></td>
         </tr>
       </tfoot>
