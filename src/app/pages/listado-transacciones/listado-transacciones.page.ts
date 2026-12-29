@@ -2011,6 +2011,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
   get canAddZeroBalanceGeneralCuota(): boolean {
     return (
+      !this.isCashFormaPagoSelected &&
       this.isVariablePaymentTransactionInEditor &&
       this.getZeroBalanceParticipantGroups().length > 0
     );
@@ -2333,7 +2334,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
   /**
    * Cuotas de la unica persona de un gasto fijo (el titular solo, o un participante sin
-   * parte del titular). Vacio si no aplica: pago variable, ingreso, anulada o varias personas.
+   * parte del titular). Vacio si no aplica: efectivo, pago variable, ingreso, anulada o varias personas.
    */
   private getCuotasFijasDePersonaUnica(): ParticipanteDetalleListado[] {
     const transaccion = this.selectedTransaccion;
@@ -2341,6 +2342,7 @@ export class ListadoTransaccionesPage implements OnInit {
     if (
       !transaccion?.es_propietario ||
       transaccion.id_estado === ESTADO_TRANSACCION_ANULADA_ID ||
+      this.isCashFormaPagoSelected ||
       this.isEditingIncomeMode ||
       this.isVariablePaymentTransactionInEditor
     ) {
@@ -2621,10 +2623,11 @@ export class ListadoTransaccionesPage implements OnInit {
     return activas.filter((detalle) => conMonto.has(detalle.id_participante));
   }
 
-  /** Gasto propio en estado PAGADO y con todas las cuotas de todos pagadas: se le pueden crear cuotas nuevas desde 1. */
+  /** Gasto propio en estado PAGADO y con todas las cuotas de todos pagadas: se le pueden crear cuotas nuevas desde 1. No aplica en efectivo. */
   canRenovarCuotas(transaccion: TransaccionListado | null): boolean {
     if (
       !transaccion?.es_propietario ||
+      this.normalizeText(transaccion.nombre_forma_pago ?? '') === 'efectivo' ||
       this.getNormalizedEstadoListado(transaccion.nombre_estado) !== 'pagado' ||
       this.isCreditoTransaccion(transaccion)
     ) {
