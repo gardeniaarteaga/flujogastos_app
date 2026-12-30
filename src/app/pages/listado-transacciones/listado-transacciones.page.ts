@@ -130,6 +130,8 @@ interface ParticipanteDetalleListado {
   id_usuario_relacionado: number | null;
   nombre_participante: string | null;
   monto: number;
+  /** Monto de la cuota sin interes; solo existe cuando `monto` ya lo incluye. */
+  monto_sin_interes?: number;
   monto_pagado: number;
   interes_pagado: number;
   interes_pendiente: number;
@@ -7053,12 +7055,16 @@ export class ListadoTransaccionesPage implements OnInit {
     ).length;
   }
 
+  getDetalleMontoSinInteres(detalle: ParticipanteDetalleListado): number {
+    return Number(detalle.monto_sin_interes ?? detalle.monto) || 0;
+  }
+
   /** Total del participante: suma de montos de sus cuotas mas sus intereses. */
   getDetailSectionTotal(seccion: DetailParticipantSection): number {
     const total = seccion.cuotas.reduce(
       (acc, detalle) =>
         acc +
-        (Number(detalle.monto) || 0) +
+        this.getDetalleMontoSinInteres(detalle) +
         (Number(detalle.interes_pagado) || 0) +
         (Number(detalle.interes_pendiente) || 0),
       0,
@@ -11350,6 +11356,7 @@ export class ListadoTransaccionesPage implements OnInit {
     return {
       ...detalle,
       monto: this.roundMoneyValue(montoBase + interesPagado + interesPendiente),
+      monto_sin_interes: this.roundMoneyValue(montoBase),
       monto_pagado: this.roundMoneyValue(montoPagadoBase + interesPagado),
       interes_pagado: this.roundMoneyValue(interesPagado),
       interes_pendiente: this.roundMoneyValue(interesPendiente),
@@ -11359,7 +11366,7 @@ export class ListadoTransaccionesPage implements OnInit {
     };
   }
 
-  private getDetalleMontoPagadoTotal(
+  getDetalleMontoPagadoTotal(
     detalle: Pick<ParticipanteDetalleListado, 'id_estado' | 'monto_pagado' | 'interes_pagado'>,
   ): number {
     const montoPagado = Number(detalle.monto_pagado ?? 0);
