@@ -501,6 +501,23 @@
                     class="participant-inline-controls"
                     *ngIf="participanteGroup.controls.es_titular.value && !isVariablePaymentMode"
                   >
+                    <label class="checkbox-row" *ngIf="isSharedExpenseMode" for="cuotas_fijas">
+                      <input
+                        id="cuotas_fijas"
+                        type="checkbox"
+                        [checked]="isCuotasFijasActive"
+                        (change)="onCuotasFijasChange($event)"
+                      />
+                      <span class="label-with-help">
+                        <span>Cuotas fijas</span>
+                        <span class="help-tooltip">
+                          <span class="help-badge" tabindex="0" aria-label="Ayuda sobre cuotas fijas">?</span>
+                          <span class="help-tooltip-content">
+                            Ingresa cuanto se paga cada mes y repartelo por porcentaje o por monto. El Monto Total se calcula: cuota por cantidad de cuotas.
+                          </span>
+                        </span>
+                      </span>
+                    </label>
                     <label class="checkbox-row">
                       <input
                         type="checkbox"
@@ -529,25 +546,46 @@
                   </div>
                   <div
                     *ngIf="participanteGroup.controls.es_titular.value && !isVariablePaymentMode"
-                    class="field participants-summary-field participants-summary-field--inline"
+                    class="participants-summary-row"
                     [formGroup]="transaccionForm"
                   >
-                    <label for="monto">{{ montoPrincipalLabel }}</label>
-                    <input
-                      id="monto"
-                      type="text"
-                      inputmode="decimal"
-                      autocomplete="off"
-                      formControlName="monto"
-                      [readonly]="isMontoPrincipalReadonly"
-                      [class.participants-summary-input--disabled]="isSharedExpenseCuotasDesdeFechaProgramadaMode"
-                      (input)="onMontoInput($event)"
-                      (focus)="onMoneyInputActivate($event)"
-                      (click)="onMoneyInputActivate($event)"
-                      (keydown)="onMontoKeydown($event)"
-                      (paste)="onMontoPaste($event)"
-                      (blur)="normalizeMoneyInput('monto', $event)"
-                    />
+                    <div class="field participants-summary-field participants-summary-field--inline">
+                      <label for="monto">{{ montoPrincipalLabel }}</label>
+                      <input
+                        id="monto"
+                        type="text"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        formControlName="monto"
+                        [readonly]="isMontoPrincipalReadonly"
+                        [class.participants-summary-input--disabled]="isSharedExpenseCuotasDesdeFechaProgramadaMode || isCuotasFijasActive"
+                        (input)="onMontoInput($event)"
+                        (focus)="onMoneyInputActivate($event)"
+                        (click)="onMoneyInputActivate($event)"
+                        (keydown)="onMontoKeydown($event)"
+                        (paste)="onMontoPaste($event)"
+                        (blur)="normalizeMoneyInput('monto', $event)"
+                      />
+                    </div>
+                    <div
+                      *ngIf="isCuotasFijasActive"
+                      class="field participants-summary-field participants-summary-field--inline"
+                    >
+                      <label for="monto_cuota">Monto por cuota</label>
+                      <input
+                        id="monto_cuota"
+                        type="text"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        formControlName="monto_cuota"
+                        (input)="onMontoCuotaFijaInput($event)"
+                        (focus)="onMoneyInputActivate($event)"
+                        (click)="onMoneyInputActivate($event)"
+                        (keydown)="onMontoKeydown($event)"
+                        (paste)="onMontoPaste($event)"
+                        (blur)="normalizeMontoCuotaFija()"
+                      />
+                    </div>
                   </div>
                   <div class="participant-row" *ngIf="shouldShowTitularSection(participanteGroup)">
                     <div class="field participant-field participant-field--identity">
@@ -787,13 +825,13 @@
                         *ngIf="!participanteGroup.controls.es_titular.value"
                         type="button"
                         class="secondary-button table-button participant-nota-toggle"
-                        style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;"
+                        style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap;"
                         [attr.aria-expanded]="isNotaParticipanteVisible(participanteGroup)"
                         [title]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
                         [attr.aria-label]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
                         (click)="toggleNotaParticipante(participanteGroup)"
                       >
-                        {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }}
+                        {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }} <span style="font-size:.85rem;font-weight:700;">Nota</span>
                       </button>
                       <button
                         *ngIf="!participanteGroup.controls.es_titular.value"

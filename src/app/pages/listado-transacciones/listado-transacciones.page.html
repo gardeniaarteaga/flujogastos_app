@@ -1589,6 +1589,57 @@
                 {{ participantsLauncherLabel }}
               </button>
 
+              <ng-template #cuotasFijasCheck>
+                <label class="checkbox-row checkbox-row-compact" for="edit_cuotas_fijas">
+                  <input
+                    id="edit_cuotas_fijas"
+                    type="checkbox"
+                    [checked]="transaccionForm.controls.cuotas_fijas.value"
+                    [disabled]="hasAppliedPagosInEditor"
+                    (change)="onCuotasFijasChange($event)"
+                  />
+                  <span class="label-with-help">
+                    <span>Cuotas fijas</span>
+                    <span class="help-tooltip">
+                      <span class="help-badge" tabindex="0" aria-label="Ayuda sobre cuotas fijas">?</span>
+                      <span class="help-tooltip-content">
+                        Ingresa cuanto se paga cada mes y repartelo por porcentaje o por monto. El Monto Total se calcula: cuota por cantidad de cuotas.
+                      </span>
+                    </span>
+                  </span>
+                </label>
+              </ng-template>
+              <ng-template #montoCuotaFija>
+                <div
+                  *ngIf="isCuotasFijasActive"
+                  class="field participants-summary-field participants-summary-field--inline"
+                >
+                  <label for="edit_monto_cuota">Monto por cuota</label>
+                  <input
+                    id="edit_monto_cuota"
+                    type="text"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    formControlName="monto_cuota"
+                    (input)="onMontoCuotaFijaInput($event)"
+                    (focus)="onMoneyInputActivate($event)"
+                    (click)="onMoneyInputActivate($event)"
+                    (keydown)="onMontoKeydown($event)"
+                    (paste)="onMontoPaste($event)"
+                    (blur)="normalizeMontoCuotaFija()"
+                  />
+                </div>
+              </ng-template>
+
+              <!-- Sin participacion del titular no hay grupo de titular en el editor. -->
+              <div
+                *ngIf="isEditingSharedExpenseMode && !titularDetalleGroup && !showZeroBalancePeriodGrouping"
+                class="participants-section-toolbar-actions"
+              >
+                <ng-container *ngTemplateOutlet="cuotasFijasCheck"></ng-container>
+                <ng-container *ngTemplateOutlet="montoCuotaFija"></ng-container>
+              </div>
+
               <ng-container *ngIf="titularDetalleGroup as titularGroup">
                 <div
                   *ngIf="isEditingSharedExpenseMode"
@@ -1599,7 +1650,11 @@
                     class="participant-inline-controls"
                     [formGroup]="titularGroup"
                   >
-                    <label class="checkbox-row checkbox-row-compact">
+                    <ng-container *ngTemplateOutlet="cuotasFijasCheck"></ng-container>
+                    <label
+                      *ngIf="!hasAppliedPagosInEditor || !transaccionForm.controls.cuotas_fijas.value"
+                      class="checkbox-row checkbox-row-compact"
+                    >
                       <input
                         type="checkbox"
                         formControlName="dividir_monto"
@@ -1608,7 +1663,10 @@
                       />
                       <span>{{ dividirMontoLabel }}</span>
                     </label>
-                    <label class="checkbox-row checkbox-row-compact">
+                    <label
+                      *ngIf="!hasAppliedPagosInEditor || !transaccionForm.controls.cuotas_fijas.value"
+                      class="checkbox-row checkbox-row-compact"
+                    >
                       <input
                         type="checkbox"
                         formControlName="cuotas_mixtas"
@@ -1626,6 +1684,7 @@
                       </span>
                     </label>
                   </div>
+                  <ng-container *ngTemplateOutlet="montoCuotaFija"></ng-container>
                   <div
                     class="field participants-summary-field participants-summary-field--inline"
                     [formGroup]="transaccionForm"
@@ -1637,6 +1696,7 @@
                       inputmode="decimal"
                       autocomplete="off"
                       formControlName="monto"
+                      [class.participants-summary-input--disabled]="!isEditingSharedExpenseTotalEditable || hasAppliedPagosInEditor"
                       [readonly]="!isEditingSharedExpenseTotalEditable"
                       [disabled]="hasAppliedPagosInEditor"
                       (input)="onMontoInput($event)"
@@ -1731,13 +1791,13 @@
                       *ngIf="!participanteGroup.controls.es_titular.value"
                       type="button"
                       class="secondary-button table-button participant-nota-toggle"
-                      style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;"
+                      style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap;"
                       [attr.aria-expanded]="isNotaParticipanteVisible(participanteGroup)"
                       [title]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
                       [attr.aria-label]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
                       (click)="toggleNotaParticipante(participanteGroup)"
                     >
-                      {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }}
+                      {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }} <span style="font-size:.85rem;font-weight:700;">Nota</span>
                     </button>
 
                     <button
@@ -2170,26 +2230,27 @@
                       </select>
                     </div>
 
-                    <div class="participant-actions" style="display:flex;gap:.55rem;align-items:end;flex-wrap:wrap;">
+                    <div class="participant-actions" style="display:flex;gap:.55rem;align-items:end;flex-wrap:wrap;" [style.grid-column]="participanteGroup.controls.es_titular.value ? null : '1 / -1'">
                       <button
+                        *ngIf="!esCuotasFijasEnEditor"
                         type="button"
                         class="secondary-button table-button"
                         [disabled]="!canAddCuotaToParticipante(participanteGroup)"
                         (click)="addCuotaToParticipante(participanteGroup)"
                       >
-                        Agregar cuota
+                        Agregar cuotas
                       </button>
                       <button
                         *ngIf="!participanteGroup.controls.es_titular.value"
                         type="button"
                         class="secondary-button table-button participant-nota-toggle"
-                        style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;"
+                        style="font-weight:900;font-size:1.2rem;line-height:1;color:#1d4ed8;border-color:#1d4ed8;min-width:2.4rem;display:inline-flex;align-items:center;gap:.3rem;white-space:nowrap;"
                         [attr.aria-expanded]="isNotaParticipanteVisible(participanteGroup)"
                         [title]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
                         [attr.aria-label]="isNotaParticipanteVisible(participanteGroup) ? 'Quitar Nota' : 'Agregar Nota'"
                         (click)="toggleNotaParticipante(participanteGroup)"
                       >
-                        {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }}
+                        {{ isNotaParticipanteVisible(participanteGroup) ? '&minus;' : '+' }} <span style="font-size:.85rem;font-weight:700;">Nota</span>
                       </button>
                       <button
                         *ngIf="canPasarAlTitular(participanteGroup)"
@@ -2515,7 +2576,22 @@
                 <button type="button" class="secondary-button" [disabled]="hasAppliedPagosInEditor || isSharedExpenseMontoTotalPending" (click)="addParticipanteDetalle()">
                   Agregar participante
                 </button>
+                <button
+                  *ngIf="isCuotasFijasActive"
+                  type="button"
+                  class="secondary-button"
+                  title="Agrega cuotas a todas las personas"
+                  (click)="addCuotaFijaGeneral()"
+                >
+                  Agregar cuotas
+                </button>
               </div>
+              <p
+                *ngIf="esCuotasFijasEnEditor && hasAppliedPagosInEditor && !canAmpliarCuotasFijas"
+                style="margin:0;color:#64748b;font-size:.78rem;font-weight:600;"
+              >
+                Con pagos aplicados no se pueden agregar cuotas: cambiaria el monto de la cuota fija.
+              </p>
             </div>
 
             <div

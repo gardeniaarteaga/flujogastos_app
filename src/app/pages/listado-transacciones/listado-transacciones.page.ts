@@ -42,12 +42,21 @@ import {
 import { NotificacionesService } from '../../shared/services/notificaciones.service';
 import { SweetAlertService } from '../../shared/services/sweet-alert.service';
 import { getCurrentUserId, loadUserProfile } from '../../shared/user-profile';
+import {
+  ParteCuotaFija,
+  RepartoCuotaFija,
+  cambiarMonto,
+  cambiarPorcentaje,
+  repartirCuota,
+} from '../../shared/cuota-fija';
 
 type TipoTransaccionId = number;
 type ProgramacionCuotaTipo = 'ninguna' | 'dia_mes' | 'quincenal' | 'fin_mes';
 type ModoCuotas = 'fijas' | 'divididas';
-const TIPO_CUOTA_FIJA_ID = 1;
+// Catalogo tipo_cuotas.
+const TIPO_CUOTA_DEFINIDA_ID = 1;
 const TIPO_CUOTA_VARIABLE_ID = 2;
+const TIPO_CUOTA_FIJA_ID = 3;
 const VARIABLE_CUOTAS_MAX_AGREGAR = 60;
 
 interface DetailParticipantSection {
@@ -519,6 +528,9 @@ export class ListadoTransaccionesPage implements OnInit {
   private autoOpenDetailHandledKey: string | null = null;
   private cameFromDashboardReminder = false;
   private readonly quickPayMetodoGroupExpansionState: Record<string, boolean> = {};
+  /** true cuando el usuario fijo la cuota; si no, la cuota es la suma de las partes. */
+  private cuotaFijaDefinida = false;
+  private syncingCantidadCuotasFijas = false;
   readonly listadoPageSize = 10;
   readonly cuotasPageSize = 12;
 
@@ -565,6 +577,8 @@ export class ListadoTransaccionesPage implements OnInit {
     usar_participantes: [false],
     cuotas_sin_intereses: [false],
     recordatorio_pago: [false],
+    cuotas_fijas: [false],
+    monto_cuota: [null as number | null, [this.maxTwoDecimalsValidator()]],
     participantes_detalle: this.fb.array<ParticipanteDetalleForm>([]),
     id_estado: [null as number | null, [Validators.required]],
     intereses: [{ value: 0 as number | null, disabled: true }, [Validators.min(0), this.maxTwoDecimalsValidator()]],
@@ -643,9 +657,13 @@ export class ListadoTransaccionesPage implements OnInit {
 
     this.transaccionForm.controls.cuotas_sin_intereses.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
+      .subscribe((cuotasSinIntereses) => {
         if (!this.isEditingSharedExpenseMode || !this.isEditing) {
           return;
+        }
+
+        if (cuotasSinIntereses && this.isCuotasFijasActive) {
+          this.desactivarCuotasFijas();
         }
 
         this.applySharedExpenseCuotaDrivenModeForEdit();
@@ -1552,9 +1570,32 @@ export class ListadoTransaccionesPage implements OnInit {
     return this.isEditingSharedExpenseMode && Boolean(this.transaccionForm.controls.cuotas_sin_intereses.value);
   }
 
+  /**
+   * Cuotas fijas: se captura la cuota mensual y el monto total se calcula. Con pagos
+   * aplicados el total ya no puede cambiar, asi que el reparto queda bloqueado.
+   */
+  get isCuotasFijasActive(): boolean {
+    return (
+      this.isEditingSharedExpenseMode &&
+      Boolean(this.transaccionForm.controls.cuotas_fijas.value) &&
+      !this.hasAppliedPagosInEditor &&
+      !this.isVariablePaymentTransactionInEditor
+    );
+  }
+
+  /** La transaccion es de cuotas fijas, aunque los pagos aplicados bloqueen el reparto. */
+  get esCuotasFijasEnEditor(): boolean {
+    return (
+      this.isEditingSharedExpenseMode &&
+      Boolean(this.transaccionForm.controls.cuotas_fijas.value) &&
+      !this.isVariablePaymentTransactionInEditor
+    );
+  }
+
   get isEditingSharedExpenseTotalEditable(): boolean {
     return Boolean(
       this.isEditingSharedExpenseMode &&
+        !this.isCuotasFijasActive &&
         !this.isEditingSharedExpenseCuotasDesdeFechaProgramadaMode &&
         !this.showZeroBalancePeriodGrouping &&
         (this.titularDetalleGroup?.controls.dividir_monto.value || this.isCuotasMixtasActive),
@@ -1562,7 +1603,7 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   get isSharedExpenseMontoTotalPending(): boolean {
-    if (!this.isEditingSharedExpenseMode) {
+    if (!this.isEditingSharedExpenseMode || this.isCuotasFijasActive) {
       return false;
     }
 
@@ -1726,6 +1767,10 @@ export class ListadoTransaccionesPage implements OnInit {
 
     const cuotasMixtasActivado = Boolean(group.controls.cuotas_mixtas.value);
 
+    if (cuotasMixtasActivado && this.isCuotasFijasActive) {
+      this.transaccionForm.controls.cuotas_fijas.setValue(false, { emitEvent: false });
+    }
+
     gruposObjetivo.forEach((targetGroup) => {
       targetGroup.controls.cuotas_mixtas.setValue(group.controls.cuotas_mixtas.value, {
         emitEvent: false,
@@ -1888,6 +1933,10 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   isCuotaMontoReadonly(group: ParticipanteDetalleForm): boolean {
+    if (this.isCuotasFijasActive) {
+      return true;
+    }
+
     if (this.isEditingSharedExpenseMode) {
       return this.isIncomeTitularGroup(group);
     }
@@ -1896,6 +1945,10 @@ export class ListadoTransaccionesPage implements OnInit {
   }
 
   getEditorParticipanteMontoLabel(group: ParticipanteDetalleForm): string {
+    if (this.isCuotasFijasActive) {
+      return 'Parte de la cuota';
+    }
+
     if (this.isCuotasMixtasActive) {
       return 'Monto Cuota';
     }
@@ -3375,7 +3428,39 @@ export class ListadoTransaccionesPage implements OnInit {
     return this.toCents(this.getGroupMontoTarget(group)) > this.getCuotasBloqueadasTotalCentavos(group);
   }
 
-  addCuotaToParticipante(group: ParticipanteDetalleForm): void {
+  async addCuotaToParticipante(group: ParticipanteDetalleForm): Promise<void> {
+    if (!this.canAddCuotaToParticipante(group)) {
+      return;
+    }
+
+    const cantidad = await this.preguntarCantidadCuotas();
+
+    if (cantidad > 0 && this.participantesDetalleArray.controls.includes(group)) {
+      this.agregarCuotas(group, cantidad);
+    }
+  }
+
+  /** Devuelve 0 si se cancela o si el editor cambio mientras se preguntaba. */
+  private async preguntarCantidadCuotas(): Promise<number> {
+    const idTransaccion = this.editingTransaccionId;
+    const cantidad = await this.alerts.promptInteger(
+      'Agregar cuotas',
+      'Se agregan al final. Se guardan al actualizar la transaccion.',
+      {
+        min: 1,
+        max: VARIABLE_CUOTAS_MAX_AGREGAR,
+        defaultValue: 1,
+        inputLabel: 'Cuantas cuotas quieres agregar?',
+        confirmButtonText: 'Agregar',
+      },
+    );
+
+    return cantidad && this.editModalOpen && this.editingTransaccionId === idTransaccion
+      ? cantidad
+      : 0;
+  }
+
+  private agregarCuotas(group: ParticipanteDetalleForm, cantidad: number): void {
     if (!this.canAddCuotaToParticipante(group)) {
       return;
     }
@@ -3384,18 +3469,42 @@ export class ListadoTransaccionesPage implements OnInit {
     this.cuotasFuturasExpandidas.add(group);
 
     if (this.hasAppliedPagosInEditor) {
-      this.appendEditableCuotaForAppliedPayments(group);
+      this.appendEditableCuotaForAppliedPayments(group, cantidad);
       this.cdr.detectChanges();
       return;
     }
 
     const siguienteCantidad =
-      this.normalizeCuotasCountValue(group, group.controls.cantidad_cuotas.value) + 1;
+      this.normalizeCuotasCountValue(group, group.controls.cantidad_cuotas.value) + cantidad;
 
     group.controls.cantidad_cuotas.setValue(siguienteCantidad, { emitEvent: false });
     group.controls.cantidad_cuotas.updateValueAndValidity({ emitEvent: false });
     this.syncCuotasCount(group);
     this.cdr.detectChanges();
+  }
+
+  /** En cuotas fijas la cuota es de todos: al agregarla a uno se sincroniza a los demas. */
+  async addCuotaFijaGeneral(): Promise<void> {
+    if (!this.isCuotasFijasActive) {
+      return;
+    }
+
+    const cantidad = await this.preguntarCantidadCuotas();
+
+    if (cantidad === 0 || !this.isCuotasFijasActive) {
+      return;
+    }
+
+    const groups = this.participantesDetalleArray.controls.filter((group) =>
+      this.shouldShowTitularSection(group),
+    );
+
+    if (groups.length === 0) {
+      return;
+    }
+
+    groups.forEach((group) => this.cuotasFuturasExpandidas.add(group));
+    this.agregarCuotas(groups[0], cantidad);
   }
 
   canRemoveCuotaFromParticipante(
@@ -3426,6 +3535,12 @@ export class ListadoTransaccionesPage implements OnInit {
     this.replaceCuotasArray(group, cuotasActualizadas);
     this.ensureProgramacionConfig(group);
     this.refreshProgramacionCuotas(group);
+
+    if (this.isCuotasFijasActive) {
+      this.sincronizarCantidadCuotasFijas(group);
+      this.syncCalculatedExpenseMontoForEdit();
+    }
+
     this.cdr.detectChanges();
   }
 
@@ -3453,6 +3568,11 @@ export class ListadoTransaccionesPage implements OnInit {
     this.titularSectionDismissed = true;
     this.syncCuotasCount(group);
     this.applyDismissedTitularDefaultShare();
+
+    if (this.isCuotasFijasActive) {
+      this.repartirCuotaFija();
+    }
+
     this.refreshEstadoTransaccionForEdit();
   }
 
@@ -5114,6 +5234,8 @@ export class ListadoTransaccionesPage implements OnInit {
       usar_participantes: false,
       cuotas_sin_intereses: false,
       recordatorio_pago: false,
+      cuotas_fijas: false,
+      monto_cuota: null,
       participantes_detalle: [],
       id_estado: null,
       intereses: 0,
@@ -5176,6 +5298,8 @@ export class ListadoTransaccionesPage implements OnInit {
       usar_participantes: shouldEnableParticipantesEditor,
       cuotas_sin_intereses: Boolean(transaccion.cuotas_sin_intereses),
       recordatorio_pago: Boolean(transaccion.recordatorio_pago),
+      cuotas_fijas: Number(transaccion.id_tipo_cuota) === TIPO_CUOTA_FIJA_ID,
+      monto_cuota: null,
       participantes_detalle: [],
       id_estado: transaccion.id_estado,
       intereses: transaccion.intereses,
@@ -5187,10 +5311,14 @@ export class ListadoTransaccionesPage implements OnInit {
     this.updateEditingMontoValidators();
 
     const detallesAgrupados = this.summarizeDetallesForEditor(detalles);
-    const dividirMontoInicial = this.shouldStartEditingSharedExpenseWithDividedAmount(
-      transaccion,
-      detallesAgrupados,
-    );
+
+    if (this.isCuotasFijasActive && !this.tieneCuotasIguales(detalles)) {
+      this.transaccionForm.controls.cuotas_fijas.setValue(false, { emitEvent: false });
+    }
+
+    const dividirMontoInicial =
+      !this.isCuotasFijasActive &&
+      this.shouldStartEditingSharedExpenseWithDividedAmount(transaccion, detallesAgrupados);
 
     detallesAgrupados.forEach((detalle) => {
       const cuotasParticipante = this.getCuotasForParticipante(detalles, detalle.id_participante);
@@ -5359,7 +5487,9 @@ export class ListadoTransaccionesPage implements OnInit {
       this.initializeZeroBalancePeriodPercentagesFromCurrentCuotas();
     }
 
-    if (this.isEditingSharedExpenseMode) {
+    if (this.isCuotasFijasActive) {
+      this.cargarCuotaFijaDesdePartes();
+    } else if (this.isEditingSharedExpenseMode) {
       this.applySharedExpenseCuotaDrivenModeForEdit();
       this.syncCalculatedExpenseMontoForEdit();
     }
@@ -5489,10 +5619,12 @@ export class ListadoTransaccionesPage implements OnInit {
     const dividirMontoInicial = this.titularDetalleGroup?.controls.dividir_monto.value ?? true;
     const modoCuotasInicial: ModoCuotas = dividirMontoInicial ? 'divididas' : 'fijas';
     const cuotasMixtasInicial = this.titularDetalleGroup?.controls.cuotas_mixtas.value ?? false;
-    const cuotasTitularIniciales = this.normalizeCuotasCountValue(
-      this.titularDetalleGroup as ParticipanteDetalleForm,
-      this.titularDetalleGroup?.controls.cantidad_cuotas.value ?? 1,
-    );
+    const cuotasTitularIniciales = this.isCuotasFijasActive
+      ? this.getCantidadCuotasFijas()
+      : this.normalizeCuotasCountValue(
+          this.titularDetalleGroup as ParticipanteDetalleForm,
+          this.titularDetalleGroup?.controls.cantidad_cuotas.value ?? 1,
+        );
     const tipoProgramacionInicial =
       cuotasTitularIniciales > 1
         ? (this.titularDetalleGroup?.controls.tipo_programacion.value ?? 'dia_mes')
@@ -5623,6 +5755,11 @@ export class ListadoTransaccionesPage implements OnInit {
 
     if (this.showZeroBalancePeriodGrouping) {
       this.redistributeZeroBalancePeriodsFromPercentages();
+      return;
+    }
+
+    if (this.isCuotasFijasActive) {
+      this.repartirCuotaFija();
       return;
     }
 
@@ -5910,6 +6047,14 @@ export class ListadoTransaccionesPage implements OnInit {
       return;
     }
 
+    if (this.isCuotasFijasActive && this.getMontoCuotaFijaCentavos() <= 0) {
+      await this.alerts.warning(
+        'Monto por cuota requerido',
+        'Ingresa el monto de la cuota mensual antes de guardar.',
+      );
+      return;
+    }
+
     if (!this.validateCuotasConfiguration()) {
       await this.alerts.warning(
         'Cuotas inconsistentes',
@@ -6024,11 +6169,14 @@ export class ListadoTransaccionesPage implements OnInit {
       monto: montoTotal,
       id_tipo_cuota: this.isVariablePaymentTransactionInEditor
         ? TIPO_CUOTA_VARIABLE_ID
-        : TIPO_CUOTA_FIJA_ID,
+        : this.esCuotasFijasEnEditor
+          ? TIPO_CUOTA_FIJA_ID
+          : TIPO_CUOTA_DEFINIDA_ID,
       pago_variable: this.isVariablePaymentTransactionInEditor,
       cuotas_sin_intereses:
         this.showCuotasSinInteresesOption && Boolean(formValue.cuotas_sin_intereses),
       recordatorio_pago: Boolean(formValue.recordatorio_pago),
+      // Con pagos aplicados se conserva la marca aunque el reparto este bloqueado.
       id_tipo_transaccion: formValue.id_tipo_transaccion as TipoTransaccionId,
       id_metodo_pago: formValue.forma_pago as number,
       id_categoria: formValue.id_categoria as number,
@@ -6184,6 +6332,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
       this.markGroupAmountAsManual(group);
       this.updatePorcentajeFromMonto(group, this.shouldRebalanceCounterpart(group));
+      this.ajustarCuotaFijaALasPartes();
     } else if (this.usarParticipantesControl.value) {
       if (this.isEditingSharedExpenseTotalEditable) {
         this.syncCalculatedExpenseMontoForEdit();
@@ -6410,6 +6559,11 @@ export class ListadoTransaccionesPage implements OnInit {
       this.hasAppliedPagosInEditor ||
       this.isEditingSharedExpenseCuotasDesdeFechaProgramadaMode
     ) {
+      return;
+    }
+
+    if (this.isCuotasFijasActive) {
+      this.desactivarCuotasFijas();
       return;
     }
 
@@ -8316,6 +8470,11 @@ export class ListadoTransaccionesPage implements OnInit {
       return;
     }
 
+    if (this.isCuotasFijasActive) {
+      this.syncCalculatedExpenseMontoForEdit();
+      return;
+    }
+
     if (this.isEditingSharedExpenseMode) {
       const participantesAdicionales = this.getAdditionalParticipants();
 
@@ -9169,6 +9328,11 @@ export class ListadoTransaccionesPage implements OnInit {
   private recalculateSharedExpensePercentageDistribution(
     editedGroup: ParticipanteDetalleForm,
   ): void {
+    if (this.isCuotasFijasActive) {
+      this.aplicarPorcentajeCuotaFija(editedGroup);
+      return;
+    }
+
     if (!this.isEditingSharedExpenseMode) {
       return;
     }
@@ -9634,8 +9798,11 @@ export class ListadoTransaccionesPage implements OnInit {
     this.syncCuotasPage(group);
   }
 
-  private appendEditableCuotaForAppliedPayments(group: ParticipanteDetalleForm): void {
-    const siguienteCantidad = this.getCuotasArray(group).length + 1;
+  private appendEditableCuotaForAppliedPayments(
+    group: ParticipanteDetalleForm,
+    cantidad: number,
+  ): void {
+    const siguienteCantidad = this.getCuotasArray(group).length + cantidad;
     group.controls.cantidad_cuotas.setValue(siguienteCantidad, { emitEvent: false });
     group.controls.cantidad_cuotas.updateValueAndValidity({ emitEvent: false });
     this.syncCuotasCount(group);
@@ -10573,6 +10740,7 @@ export class ListadoTransaccionesPage implements OnInit {
     this.ensureProgramacionConfig(group);
     this.alignCuotasToGroupTarget(group);
     this.refreshProgramacionCuotas(group);
+    this.sincronizarCantidadCuotasFijas(group);
 
     if (this.isEditingSharedExpenseMode) {
       this.syncCalculatedExpenseMontoForEdit();
@@ -11673,6 +11841,11 @@ export class ListadoTransaccionesPage implements OnInit {
     group: ParticipanteDetalleForm,
     shouldRebalanceTitular = true,
   ): void {
+    if (this.isCuotasFijasActive) {
+      this.aplicarPorcentajeCuotaFija(group);
+      return;
+    }
+
     if (this.isEditingSharedExpenseMode) {
       const totalMonto = this.normalizeDecimalValue(
         Number(this.transaccionForm.controls.monto.value ?? 0),
@@ -11721,6 +11894,11 @@ export class ListadoTransaccionesPage implements OnInit {
     group: ParticipanteDetalleForm,
     shouldRebalanceTitular = true,
   ): void {
+    if (this.isCuotasFijasActive) {
+      this.aplicarMontoCuotaFija(group);
+      return;
+    }
+
     if (this.isEditingSharedExpenseMode) {
       const esCuotaMixtaConDetalle =
         this.isCuotasMixtasActive && Number(group.controls.cantidad_cuotas.value ?? 1) > 1;
@@ -11862,6 +12040,15 @@ export class ListadoTransaccionesPage implements OnInit {
 
     if (this.showZeroBalancePeriodGrouping) {
       this.syncZeroBalanceSharedStateFromPeriods();
+      return;
+    }
+
+    if (this.isCuotasFijasActive) {
+      this.transaccionForm.controls.monto.setValue(this.getCalculatedExpenseSubmitMontoTotal(0), {
+        emitEvent: false,
+      });
+      this.transaccionForm.controls.monto.updateValueAndValidity({ emitEvent: false });
+      this.refreshEstadoTransaccionForEdit();
       return;
     }
 
@@ -12783,5 +12970,261 @@ export class ListadoTransaccionesPage implements OnInit {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+  }
+
+  onCuotasFijasChange(event: Event): void {
+    if (this.hasAppliedPagosInEditor) {
+      return;
+    }
+
+    if ((event.target as HTMLInputElement).checked) {
+      this.activarCuotasFijas();
+    } else {
+      this.desactivarCuotasFijas();
+    }
+
+    this.refreshEstadoTransaccionForEdit();
+  }
+
+  /** Cuotas fijas excluye a los demas modos: sin intereses, dividir y mixtas. */
+  private activarCuotasFijas(): void {
+    const controls = this.transaccionForm.controls;
+    const groups = this.participantesDetalleArray.controls;
+    const totales = groups.map((group) => this.toCents(this.getCuotasTotal(group)));
+    const sumaTotales = totales.reduce((sum, total) => sum + total, 0);
+    const montoTotal =
+      this.toCents(this.normalizeDecimalValue(Number(controls.monto.value ?? 0))) || sumaTotales;
+    const cantidad = this.getCantidadCuotasFijas();
+    const cuota = Math.round(montoTotal / cantidad);
+
+    controls.cuotas_sin_intereses.setValue(false, { emitEvent: false });
+    controls.cuotas_fijas.setValue(true, { emitEvent: false });
+    controls.monto_cuota.setValue(cuota > 0 ? this.centsToAmount(cuota) : null, {
+      emitEvent: false,
+    });
+    this.cuotaFijaDefinida = cuota > 0;
+
+    groups.forEach((group, index) => {
+      group.controls.dividir_monto.setValue(false, { emitEvent: false });
+      group.controls.cuotas_mixtas.setValue(false, { emitEvent: false });
+      group.controls.primera_cuota_pagada.setValue(false, { emitEvent: false });
+      group.controls.modo_cuotas.setValue('fijas', { emitEvent: false });
+
+      if (this.shouldShowTitularSection(group)) {
+        group.controls.cantidad_cuotas.setValue(cantidad, { emitEvent: false });
+      }
+
+      if (sumaTotales > 0) {
+        group.controls.porcentaje.setValue(
+          this.normalizePercentageValue((totales[index] / montoTotal) * 100),
+          { emitEvent: false },
+        );
+      }
+    });
+
+    this.repartirCuotaFija();
+  }
+
+  /** Todos pagan la misma cantidad de cuotas y cada quien paga siempre lo mismo. */
+  private tieneCuotasIguales(detalles: ParticipanteDetalleListado[]): boolean {
+    const participantes = [...new Set(detalles.map((detalle) => detalle.id_participante))];
+    const cuotas = participantes.map((id) => this.getCuotasForParticipante(detalles, id));
+
+    return cuotas.every(
+      (items) =>
+        items.length === cuotas[0].length &&
+        items.every((item) => this.toCents(item.monto) === this.toCents(items[0].monto)),
+    );
+  }
+
+  /** Al abrir el editor, la cuota es la suma de lo que paga cada persona por mes. */
+  private cargarCuotaFijaDesdePartes(): void {
+    const partes = this.leerPartesCuotaFija();
+    const cuota = partes.reduce((sum, parte) => sum + parte.monto, 0);
+
+    this.transaccionForm.controls.monto_cuota.setValue(this.centsToAmount(cuota), {
+      emitEvent: false,
+    });
+    this.cuotaFijaDefinida = cuota > 0;
+    this.escribirCuotaFija(
+      repartirCuota(
+        cuota,
+        partes.map((parte) => ({
+          ...parte,
+          porcentaje: cuota > 0 ? (parte.monto / cuota) * 100 : 0,
+        })),
+      ),
+    );
+  }
+
+  onMontoCuotaFijaInput(event?: Event): void {
+    if (this.isMoneyInputPendingDecimal(event)) {
+      return;
+    }
+
+    this.cuotaFijaDefinida = this.getMontoCuotaFijaCentavos() > 0;
+    this.repartirCuotaFija();
+    this.refreshEstadoTransaccionForEdit();
+  }
+
+  normalizeMontoCuotaFija(): void {
+    const control = this.transaccionForm.controls.monto_cuota;
+
+    if (control.value === null || String(control.value).trim() === '') {
+      return;
+    }
+
+    control.setValue(this.centsToAmount(this.getMontoCuotaFijaCentavos()), { emitEvent: false });
+  }
+
+  /** Vuelve al modo dividido conservando el monto total y las cuotas ya calculadas. */
+  private desactivarCuotasFijas(): void {
+    if (!this.transaccionForm.controls.cuotas_fijas.value) {
+      return;
+    }
+
+    this.transaccionForm.controls.cuotas_fijas.setValue(false, { emitEvent: false });
+    this.transaccionForm.controls.monto_cuota.setValue(null, { emitEvent: false });
+    this.cuotaFijaDefinida = false;
+
+    this.participantesDetalleArray.controls.forEach((group) => {
+      group.controls.dividir_monto.setValue(true, { emitEvent: false });
+      group.controls.modo_cuotas.setValue('divididas', { emitEvent: false });
+      group.controls.monto.setValue(this.getCuotasTotal(group), { emitEvent: false });
+      group.controls.monto.updateValueAndValidity({ emitEvent: false });
+    });
+
+    this.syncCalculatedExpenseMontoForEdit();
+  }
+
+  private getMontoCuotaFijaCentavos(): number {
+    const monto = Number(this.transaccionForm.controls.monto_cuota.value ?? 0);
+
+    return Number.isNaN(monto) ? 0 : this.toCents(this.normalizeDecimalValue(monto));
+  }
+
+  private getCantidadCuotasFijas(): number {
+    return this.participantesDetalleArray.controls
+      .filter((group) => this.shouldShowTitularSection(group))
+      .reduce(
+        (max, group) => Math.max(max, Math.trunc(Number(group.controls.cantidad_cuotas.value ?? 1))),
+        1,
+      );
+  }
+
+  /** La cuota mensual es una sola: todos comparten la misma cantidad de cuotas. */
+  private sincronizarCantidadCuotasFijas(origen: ParticipanteDetalleForm): void {
+    if (
+      !this.isCuotasFijasActive ||
+      this.syncingCantidadCuotasFijas ||
+      !this.shouldShowTitularSection(origen)
+    ) {
+      return;
+    }
+
+    this.syncingCantidadCuotasFijas = true;
+
+    try {
+      const cantidad = Math.max(1, Number(origen.controls.cantidad_cuotas.value ?? 1));
+
+      this.participantesDetalleArray.controls
+        .filter(
+          (group) =>
+            this.shouldShowTitularSection(group) &&
+            group.controls.cantidad_cuotas.value !== cantidad,
+        )
+        .forEach((group) => {
+          group.controls.cantidad_cuotas.setValue(cantidad, { emitEvent: false });
+          this.syncCuotasCount(group);
+        });
+    } finally {
+      this.syncingCantidadCuotasFijas = false;
+    }
+  }
+
+  private leerPartesCuotaFija(): ParteCuotaFija[] {
+    return this.participantesDetalleArray.controls.map((group) => ({
+      monto: this.toCents(this.normalizeDecimalValue(Number(group.controls.monto.value ?? 0) || 0)),
+      porcentaje: Number(group.controls.porcentaje.value ?? 0) || 0,
+      esTitular: group.controls.es_titular.value,
+      activa: this.shouldShowTitularSection(group),
+    }));
+  }
+
+  private repartirCuotaFija(): void {
+    this.escribirCuotaFija(
+      repartirCuota(this.getMontoCuotaFijaCentavos(), this.leerPartesCuotaFija()),
+    );
+  }
+
+  private aplicarPorcentajeCuotaFija(group: ParticipanteDetalleForm): void {
+    this.escribirCuotaFija(
+      cambiarPorcentaje(
+        this.getMontoCuotaFijaCentavos(),
+        this.leerPartesCuotaFija(),
+        this.participantesDetalleArray.controls.indexOf(group),
+      ),
+    );
+  }
+
+  private aplicarMontoCuotaFija(group: ParticipanteDetalleForm): void {
+    this.escribirCuotaFija(
+      cambiarMonto(
+        this.getMontoCuotaFijaCentavos(),
+        this.leerPartesCuotaFija(),
+        this.participantesDetalleArray.controls.indexOf(group),
+        this.cuotaFijaDefinida,
+      ),
+    );
+  }
+
+  /** Al salir del campo: si las partes superan la cuota, la cuota sube a esa suma. */
+  private ajustarCuotaFijaALasPartes(): void {
+    if (!this.isCuotasFijasActive) {
+      return;
+    }
+
+    const partes = this.leerPartesCuotaFija();
+    const suma = partes.reduce((sum, parte) => sum + parte.monto, 0);
+
+    if (suma > this.getMontoCuotaFijaCentavos()) {
+      this.escribirCuotaFija({ cuota: suma, partes });
+    }
+  }
+
+  /** Solo escribe lo que cambio, para no reformatear el campo que se esta digitando. */
+  private escribirCuotaFija({ cuota, partes }: RepartoCuotaFija): void {
+    if (cuota !== this.getMontoCuotaFijaCentavos()) {
+      this.transaccionForm.controls.monto_cuota.setValue(this.centsToAmount(cuota), {
+        emitEvent: false,
+      });
+    }
+
+    this.participantesDetalleArray.controls.forEach((group, index) => {
+      const parte = partes[index];
+      const { monto, porcentaje, cantidad_cuotas } = group.controls;
+
+      if (this.toCents(Number(monto.value ?? 0) || 0) !== parte.monto) {
+        monto.setValue(this.centsToAmount(parte.monto), { emitEvent: false });
+      }
+
+      if ((Number(porcentaje.value ?? 0) || 0) !== parte.porcentaje) {
+        porcentaje.setValue(parte.porcentaje, { emitEvent: false });
+      }
+
+      monto.updateValueAndValidity({ emitEvent: false });
+      porcentaje.updateValueAndValidity({ emitEvent: false });
+
+      const cuotas = this.getCuotasPayload(group);
+
+      if (
+        cuotas.length !== Number(cantidad_cuotas.value ?? 0) ||
+        cuotas.some((item) => this.toCents(item.monto) !== parte.monto)
+      ) {
+        this.syncCuotasWithMonto(group);
+      }
+    });
+
+    this.syncCalculatedExpenseMontoForEdit();
   }
 }

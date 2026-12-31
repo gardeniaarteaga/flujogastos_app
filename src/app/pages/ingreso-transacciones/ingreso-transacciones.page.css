@@ -203,6 +203,13 @@
   min-width: min(100%, 260px);
 }
 
+.participants-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.85rem;
+}
+
 .participants-summary-field--inline {
   min-width: min(100%, 260px);
   width: min(100%, 260px);
