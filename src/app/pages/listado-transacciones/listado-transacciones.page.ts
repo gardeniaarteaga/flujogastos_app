@@ -49,9 +49,13 @@ import {
   cambiarPorcentaje,
   repartirCuota,
 } from '../../shared/cuota-fija';
+import {
+  ProgramacionCuotaTipo,
+  aPeriodicidad,
+  desdePeriodicidad,
+} from '../../shared/periodicidad';
 
 type TipoTransaccionId = number;
-type ProgramacionCuotaTipo = 'ninguna' | 'dia_mes' | 'quincenal' | 'fin_mes';
 type ModoCuotas = 'fijas' | 'divididas';
 // Catalogo tipo_cuotas.
 const TIPO_CUOTA_DEFINIDA_ID = 1;
@@ -155,6 +159,8 @@ interface ParticipanteDetalleListado {
   nombre_estado: string | null;
   id_referencia_banco: string | null;
   nota?: string | null;
+  id_tipo_periodicidad?: number | null;
+  dia_programado?: number | null;
   fecha_creacion: string;
   es_titular: boolean;
 }
@@ -247,6 +253,8 @@ interface UpdateTransaccionPayload {
   aplicar_metodo_pago_a_pagadas?: boolean;
   cantidad_cuotas_titular: number;
   cuotas_titular: CuotaPayload[];
+  id_tipo_periodicidad_titular?: number | null;
+  dia_programado_titular?: number | null;
   participantes_detalle?: Array<{
     id_participante: number;
     monto: number;
@@ -255,6 +263,8 @@ interface UpdateTransaccionPayload {
     id_metodo_pago?: number;
     primera_cuota_pagada?: boolean;
     nota?: string | null;
+    id_tipo_periodicidad?: number | null;
+    dia_programado?: number | null;
   }>;
 }
 
@@ -531,6 +541,8 @@ export class ListadoTransaccionesPage implements OnInit {
   /** true cuando el usuario fijo la cuota; si no, la cuota es la suma de las partes. */
   private cuotaFijaDefinida = false;
   private syncingCantidadCuotasFijas = false;
+  /** Fecha de la transaccion con la que se programaron las cuotas del editor. */
+  private fechaBaseProgramacion: string | null = null;
   readonly listadoPageSize = 10;
   readonly cuotasPageSize = 12;
 
@@ -2595,7 +2607,7 @@ export class ListadoTransaccionesPage implements OnInit {
           .filter((cuota) => this.normalizeDateOnly(cuota.fecha_programada) === ultimaFecha)
           .reduce((sum, cuota) => sum + getMontoCentavos(cuota), 0) / 100
       : Math.max(...cuotas.map((cuota) => Number(cuota.monto)));
-    const patron = this.inferPatronDesdeFechas(fechas);
+    const patron = this.getPatronGuardado(cuotas) ?? this.inferPatronDesdeFechas(fechas);
     const primeraFecha = this.getNextFechaPorPatron(ultimaFecha, patron);
 
     const cantidad = await this.alerts.promptInteger(
@@ -2633,7 +2645,7 @@ export class ListadoTransaccionesPage implements OnInit {
         this.http
           .patch(
             `${this.apiUrl}/${idTransaccion}/ampliar-cuotas`,
-            { cuotas: cuotasNuevas },
+            { cuotas: cuotasNuevas, ...aPeriodicidad(patron.tipo, patron.dia) },
             { params: { id_usuario: this.currentUserIdValue } },
           )
           .pipe(timeout(10000)),
@@ -2803,7 +2815,9 @@ export class ListadoTransaccionesPage implements OnInit {
       ).sort();
     const fechas = getFechas(cuotas);
     const ultimaFecha = fechas[fechas.length - 1] ?? this.normalizeDateOnly(transaccion.fecha);
-    const patron = this.inferPatronDesdeFechas(fechas.length > 0 ? fechas : [ultimaFecha]);
+    const patron =
+      this.getPatronGuardado(cuotas) ??
+      this.inferPatronDesdeFechas(fechas.length > 0 ? fechas : [ultimaFecha]);
     const periodicidad =
       fechas.length > 1
         ? this.describeVariableCuotasPatron(patron)
@@ -2868,13 +2882,19 @@ export class ListadoTransaccionesPage implements OnInit {
     }
 
     const fechasNuevas = calcularFechas(datos.fecha, datos.cantidad);
+    const patronFinal =
+      fechasNuevas.length > 1 ? this.inferPatronDesdeFechas([...fechasNuevas].sort()) : null;
 
     try {
       await firstValueFrom(
         this.http
           .patch(
             `${this.apiUrl}/${transaccion.id_transaccion}/renovar-cuotas`,
-            { fechas: fechasNuevas, ...(esVariable ? {} : { montos: datos.montos }) },
+            {
+              fechas: fechasNuevas,
+              ...(esVariable ? {} : { montos: datos.montos }),
+              ...aPeriodicidad(patronFinal?.tipo ?? 'ninguna', patronFinal?.dia),
+            },
             { params: { id_usuario: this.currentUserIdValue } },
           )
           .pipe(timeout(10000)),
@@ -3022,6 +3042,12 @@ export class ListadoTransaccionesPage implements OnInit {
       .filter((fecha): fecha is string => Boolean(fecha));
 
     return this.inferPatronDesdeFechas(fechas);
+  }
+
+  private getPatronGuardado(cuotas: ParticipanteDetalleListado[]): VariableCuotasPatron | null {
+    const guardada = desdePeriodicidad(cuotas.find((cuota) => desdePeriodicidad(cuota) !== null));
+
+    return guardada ? { ...guardada, intervaloDias: null } : null;
   }
 
   /** Deduce el patron a partir de fechas existentes en orden ascendente. */
@@ -3529,12 +3555,13 @@ export class ListadoTransaccionesPage implements OnInit {
     }
 
     const cuotasActualizadas = this.buildCuotasAfterRemovingIndex(group, cuotaIndex);
+    const fechasPrevias = this.getFechasCuotas(group);
 
     group.controls.cantidad_cuotas.setValue(cuotasActualizadas.length, { emitEvent: false });
     group.controls.cantidad_cuotas.updateValueAndValidity({ emitEvent: false });
     this.replaceCuotasArray(group, cuotasActualizadas);
     this.ensureProgramacionConfig(group);
-    this.refreshProgramacionCuotas(group);
+    this.refreshProgramacionCuotas(group, false, fechasPrevias);
 
     if (this.isCuotasFijasActive) {
       this.sincronizarCantidadCuotasFijas(group);
@@ -4163,8 +4190,22 @@ export class ListadoTransaccionesPage implements OnInit {
     const isValid = this.normalizeAndValidateDateControl(this.transaccionForm.controls.fecha_transaccion);
 
     if (isValid) {
-      this.refreshProgramacionForAllGroups(true);
+      this.reprogramarSiCambioFechaTransaccion();
     }
+  }
+
+  /** Salir del campo sin cambiar la fecha no debe mover las fechas de las cuotas. */
+  private reprogramarSiCambioFechaTransaccion(): void {
+    const fecha = this.normalizeDateInputValue(
+      this.transaccionForm.controls.fecha_transaccion.value ?? '',
+    );
+
+    if (!fecha || fecha === this.fechaBaseProgramacion) {
+      return;
+    }
+
+    this.fechaBaseProgramacion = fecha;
+    this.refreshProgramacionForAllGroups(true, true);
   }
 
   onFechaTransaccionPaste(event: ClipboardEvent): void {
@@ -4173,7 +4214,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
   onFechaTransaccionCalendarChange(event: Event): void {
     this.handleDateCalendarChange(this.transaccionForm.controls.fecha_transaccion, event);
-    this.refreshProgramacionForAllGroups(true);
+    this.reprogramarSiCambioFechaTransaccion();
   }
 
   openNativeDatePicker(input: HTMLInputElement): void {
@@ -5279,6 +5320,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
     this.editingTransaccionId = transaccion.id_transaccion;
     this.selectedTransaccion = transaccion;
+    this.fechaBaseProgramacion = this.normalizeDateOnly(transaccion.fecha) || null;
     this.editorDetallesOriginales = detalles.map((detalle) => ({ ...detalle }));
     this.participantesDetalleArray.clear();
     this.pagosDetalleArray.clear();
@@ -5328,10 +5370,18 @@ export class ListadoTransaccionesPage implements OnInit {
           : detalle.es_titular && this.isCreditoTransaccion(transaccion)
             ? incomeCuotasMode
             : this.inferEditorCuotasMode(cuotasParticipante);
-      const programacion = this.inferProgramacionConfig(
-        cuotasParticipante,
-        this.normalizeDateOnly(transaccion.fecha),
-      );
+      // La guardada manda; las transacciones sin ese dato la deducen de sus fechas.
+      const programacion =
+        desdePeriodicidad(
+          detalles.find(
+            (item) =>
+              item.id_participante === detalle.id_participante && desdePeriodicidad(item) !== null,
+          ),
+        ) ??
+        this.inferProgramacionConfig(
+          cuotasParticipante,
+          this.normalizeDateOnly(transaccion.fecha),
+        );
       const montoParticipante = this.resolveEditorParticipanteMontoBase(
         transaccion,
         detalle,
@@ -6080,6 +6130,10 @@ export class ListadoTransaccionesPage implements OnInit {
             primera_cuota_pagada:
               this.isCuotasMixtasActive && Boolean(group.controls.primera_cuota_pagada.value),
             nota: group.controls.nota.value?.trim() || null,
+            ...aPeriodicidad(
+              group.controls.tipo_programacion.value,
+              group.controls.dia_programado.value,
+            ),
           }))
       : [];
     const hasAdditionalParticipants = participantesDetalle.length > 0;
@@ -6164,6 +6218,11 @@ export class ListadoTransaccionesPage implements OnInit {
             fecha_programada: this.getSingleCuotaDefaultFechaProgramada(),
           }];
 
+    const periodicidadTitular = aPeriodicidad(
+      this.titularDetalleGroup?.controls.tipo_programacion.value ?? 'ninguna',
+      this.titularDetalleGroup?.controls.dia_programado.value,
+    );
+
     const payload: UpdateTransaccionPayload = {
       fecha: this.normalizeDateInputValue(formValue.fecha_transaccion ?? '') ?? '',
       monto: montoTotal,
@@ -6190,6 +6249,8 @@ export class ListadoTransaccionesPage implements OnInit {
       ),
       cantidad_cuotas_titular: cuotasTitular.length,
       cuotas_titular: cuotasTitular,
+      id_tipo_periodicidad_titular: periodicidadTitular.id_tipo_periodicidad,
+      dia_programado_titular: periodicidadTitular.dia_programado,
     };
 
     if (payload.pagocompartido) {
@@ -6203,6 +6264,8 @@ export class ListadoTransaccionesPage implements OnInit {
           id_metodo_pago?: number;
           primera_cuota_pagada?: boolean;
           nota: string | null;
+          id_tipo_periodicidad: number | null;
+          dia_programado: number | null;
         } = {
           id_participante: detalle.id_participante as number,
           monto: Number(detalle.monto),
@@ -6210,6 +6273,8 @@ export class ListadoTransaccionesPage implements OnInit {
           cuotas: detalle.cuotas,
           // Siempre se envia: null limpia la nota (se repite en todas las cuotas).
           nota: detalle.nota,
+          id_tipo_periodicidad: detalle.id_tipo_periodicidad,
+          dia_programado: detalle.dia_programado,
         };
         const participanteMetodo = detalle.id_metodo_pago;
         if (participanteMetodo && participanteMetodo !== titularMetodoPagoId) {
@@ -8359,12 +8424,19 @@ export class ListadoTransaccionesPage implements OnInit {
     const fechasProgramadas = cuotas
       .map((cuota) => this.normalizeDateOnly(cuota.fecha_programada))
       .filter(Boolean) as string[];
-
-    return this.inferProgramacionFromFechas(
+    const programacion = this.inferProgramacionFromFechas(
       fechasProgramadas,
       fechaBaseIso,
       cuotas.length,
     );
+
+    if (programacion.tipo !== 'ninguna' || fechasProgramadas.length === 0) {
+      return programacion;
+    }
+
+    // Fechas a intervalos irregulares: el selector no tiene esa opcion, se toma el dia de la ultima.
+    const ultimaFecha = [...fechasProgramadas].sort()[fechasProgramadas.length - 1];
+    return { tipo: 'dia_mes', dia: this.normalizeDiaProgramado(Number(ultimaFecha.slice(8, 10))) };
   }
 
   private inferProgramacionFromFechas(
@@ -8380,7 +8452,7 @@ export class ListadoTransaccionesPage implements OnInit {
       return { tipo: 'ninguna', dia: null };
     }
 
-    if (fechasNormalizadas.length !== cantidadCuotas) {
+    if (fechasNormalizadas.length === 0) {
       return { tipo: 'dia_mes', dia: this.getDefaultDiaProgramado() };
     }
 
@@ -8402,7 +8474,13 @@ export class ListadoTransaccionesPage implements OnInit {
       }
     }
 
-    return { tipo: 'ninguna', dia: null };
+    // No calzan con las calculadas desde la fecha de la transaccion (otra fecha de inicio o
+    // una cuota partida por un pago parcial): se deduce del ritmo entre las propias fechas.
+    const patron = this.inferPatronDesdeFechas([...new Set(fechasNormalizadas)].sort());
+
+    return patron.tipo === 'intervalo'
+      ? { tipo: 'ninguna', dia: null }
+      : { tipo: patron.tipo, dia: patron.dia };
   }
 
   private areProgramadasEqual(left: string[], right: string[]): boolean {
@@ -10005,6 +10083,14 @@ export class ListadoTransaccionesPage implements OnInit {
       return null;
     }
 
+    const guardada = desdePeriodicidad(
+      this.editorDetallesOriginales.find((detalle) => desdePeriodicidad(detalle) !== null),
+    );
+
+    if (guardada) {
+      return guardada;
+    }
+
     const fechaBaseIso =
       this.normalizeDateInputValue(this.transaccionForm.controls.fecha_transaccion.value ?? '') ??
       this.formatDateInput(this.today);
@@ -10704,6 +10790,8 @@ export class ListadoTransaccionesPage implements OnInit {
       this.updateIncomeTitularMonto(group, cantidadCuotas);
     }
 
+    const fechasPrevias = this.getFechasCuotas(group);
+
     this.replaceCuotasArray(
       group,
       this.buildCuotasForConfiguredCount(group, cantidadCuotas).map((cuota) => ({
@@ -10714,7 +10802,7 @@ export class ListadoTransaccionesPage implements OnInit {
     this.syncStandaloneExpenseMonto(group);
     this.ensureProgramacionConfig(group);
     this.alignCuotasToGroupTarget(group);
-    this.refreshProgramacionCuotas(group);
+    this.refreshProgramacionCuotas(group, false, fechasPrevias);
     this.refreshEstadoTransaccionForEdit();
   }
 
@@ -10729,6 +10817,8 @@ export class ListadoTransaccionesPage implements OnInit {
       this.updateIncomeTitularMonto(group, cuotasCount);
     }
 
+    const fechasPrevias = this.getFechasCuotas(group);
+
     this.replaceCuotasArray(
       group,
       this.buildCuotasForConfiguredCount(group, cuotasCount).map((cuota) => ({
@@ -10739,7 +10829,7 @@ export class ListadoTransaccionesPage implements OnInit {
     this.syncStandaloneExpenseMonto(group);
     this.ensureProgramacionConfig(group);
     this.alignCuotasToGroupTarget(group);
-    this.refreshProgramacionCuotas(group);
+    this.refreshProgramacionCuotas(group, false, fechasPrevias);
     this.sincronizarCantidadCuotasFijas(group);
 
     if (this.isEditingSharedExpenseMode) {
@@ -10878,7 +10968,7 @@ export class ListadoTransaccionesPage implements OnInit {
         { emitEvent: false },
       );
       cuotasEditables[0]?.controls.monto.updateValueAndValidity({ emitEvent: false });
-      this.refreshProgramacionCuotas(group);
+      this.refreshProgramacionCuotas(group, false, this.getFechasCuotas(group));
       this.refreshEstadoTransaccionForEdit();
       return;
     }
@@ -10895,7 +10985,7 @@ export class ListadoTransaccionesPage implements OnInit {
 
     ultimaCuota?.controls.monto.setValue(montoUltimaCuota, { emitEvent: false });
     ultimaCuota?.controls.monto.updateValueAndValidity({ emitEvent: false });
-    this.refreshProgramacionCuotas(group);
+    this.refreshProgramacionCuotas(group, false, this.getFechasCuotas(group));
     this.refreshEstadoTransaccionForEdit();
   }
 
@@ -10965,15 +11055,56 @@ export class ListadoTransaccionesPage implements OnInit {
     }
   }
 
-  private refreshProgramacionForAllGroups(forceSingleCuotaDefault = false): void {
+  private refreshProgramacionForAllGroups(
+    forceSingleCuotaDefault = false,
+    recalcularFechas = false,
+  ): void {
     this.participantesDetalleArray.controls.forEach((group) =>
-      this.refreshProgramacionCuotas(group, forceSingleCuotaDefault),
+      this.refreshProgramacionCuotas(
+        group,
+        forceSingleCuotaDefault,
+        recalcularFechas ? [] : this.getFechasCuotas(group),
+      ),
     );
   }
 
+  private getFechasCuotas(group: ParticipanteDetalleForm): Array<string | null> {
+    return this.getCuotasArray(group).controls.map(
+      (cuota) => this.normalizeDateOnly(cuota.controls.fecha_programada.value) || null,
+    );
+  }
+
+  /** Conserva las fechas que ya tenian las cuotas; las nuevas siguen la programacion elegida. */
+  private completarFechasProgramadas(
+    group: ParticipanteDetalleForm,
+    fechasPrevias: Array<string | null>,
+    cantidadCuotas: number,
+  ): Array<string | null> {
+    const tipo = group.controls.tipo_programacion.value;
+    const patron: VariableCuotasPatron = {
+      tipo: tipo === 'ninguna' ? 'dia_mes' : tipo,
+      dia: tipo === 'dia_mes' ? group.controls.dia_programado.value : null,
+      intervaloDias: null,
+    };
+    const fechas: Array<string | null> = [];
+
+    for (let index = 0; index < cantidadCuotas; index += 1) {
+      fechas.push(
+        fechasPrevias[index] ?? this.getNextFechaPorPatron(fechas[index - 1] ?? null, patron),
+      );
+    }
+
+    return fechas;
+  }
+
+  /**
+   * Con `fechasPrevias` de varias cuotas se conservan esas fechas. Sin ellas se recalculan
+   * todas desde la fecha de la transaccion (al cambiar la programacion o esa fecha).
+   */
   private refreshProgramacionCuotas(
     group: ParticipanteDetalleForm,
     forceSingleCuotaDefault = false,
+    fechasPrevias: Array<string | null> = [],
   ): void {
     const cuotasArray = this.getCuotasArray(group);
     const cuotasCount = cuotasArray.length;
@@ -10998,11 +11129,14 @@ export class ListadoTransaccionesPage implements OnInit {
 
     this.ensureProgramacionConfig(group);
 
-    const fechasProgramadas = this.buildFechasProgramadas(
-      cuotasCount,
-      group.controls.tipo_programacion.value,
-      group.controls.dia_programado.value,
-    );
+    const fechasProgramadas =
+      fechasPrevias.length > 1 && fechasPrevias.some(Boolean)
+        ? this.completarFechasProgramadas(group, fechasPrevias, cuotasCount)
+        : this.buildFechasProgramadas(
+            cuotasCount,
+            group.controls.tipo_programacion.value,
+            group.controls.dia_programado.value,
+          );
 
     cuotasArray.controls.forEach((cuota, index) => {
       if (this.isCuotaBloqueadaEnEditor(group, index)) {

@@ -38,6 +38,7 @@ interface RecordatorioCuotaApiItem {
   id_transaccion?: number | string | null;
   descripcion?: string | null;
   fecha_programada?: string | null;
+  proxima_fecha_programada?: string | null;
   cuotas_vencidas?: number | string | null;
 }
 
@@ -45,6 +46,8 @@ export interface RecordatorioCuota {
   id_transaccion: number;
   descripcion: string | null;
   fecha_programada: string | null;
+  /** Primera cuota pendiente que aun no vence. */
+  proxima_fecha_programada: string | null;
   cuotas_vencidas: number;
 }
 
@@ -147,6 +150,7 @@ export class NotificacionesService {
       id_transaccion: idTransaccion,
       descripcion: item.descripcion?.trim() || null,
       fecha_programada: item.fecha_programada?.trim().slice(0, 10) || null,
+      proxima_fecha_programada: item.proxima_fecha_programada?.trim().slice(0, 10) || null,
       cuotas_vencidas: Number.isFinite(cuotasVencidas) && cuotasVencidas > 0 ? cuotasVencidas : 0,
     };
   }

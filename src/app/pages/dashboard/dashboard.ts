@@ -2016,7 +2016,19 @@ export class Dashboard implements OnInit {
     const today = this.getToday();
     const daysWindow = this.recordatoriosCuotasDaysWindow;
 
-    return recordatorios
+    // Una transaccion con cuotas vencidas tambien aporta su proxima cuota a "Activas".
+    const proximasDeVencidas = recordatorios
+      .filter((item) => item.cuotas_vencidas > 0 && item.proxima_fecha_programada)
+      .map((item) => ({
+        ...item,
+        fecha_programada: item.proxima_fecha_programada,
+        cuotas_vencidas: 0,
+      }));
+
+    return [...recordatorios, ...proximasDeVencidas]
+      .sort((left, right) =>
+        (left.fecha_programada ?? '').localeCompare(right.fecha_programada ?? ''),
+      )
       .filter((item) => {
         if (Math.max(0, item.cuotas_vencidas || 0) > 0) {
           return true;

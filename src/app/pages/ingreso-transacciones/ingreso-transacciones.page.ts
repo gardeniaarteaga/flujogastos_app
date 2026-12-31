@@ -38,9 +38,9 @@ import {
   cambiarPorcentaje,
   repartirCuota,
 } from '../../shared/cuota-fija';
+import { ProgramacionCuotaTipo, aPeriodicidad } from '../../shared/periodicidad';
 
 type TipoTransaccionId = number;
-type ProgramacionCuotaTipo = 'ninguna' | 'dia_mes' | 'quincenal' | 'fin_mes';
 type ModoCuotas = 'fijas' | 'divididas';
 type ExpenseMode = 'individual' | 'shared';
 // Catalogo tipo_cuotas.
@@ -100,6 +100,8 @@ interface CreateTransaccionPayload {
   titular_primera_cuota_pagada?: boolean;
   cantidad_cuotas_titular: number;
   cuotas_titular: CuotaPayload[];
+  id_tipo_periodicidad_titular?: number | null;
+  dia_programado_titular?: number | null;
   participantes_detalle?: Array<{
     id_participante: number;
     monto: number;
@@ -108,6 +110,8 @@ interface CreateTransaccionPayload {
     id_metodo_pago?: number;
     primera_cuota_pagada?: boolean;
     nota?: string | null;
+    id_tipo_periodicidad?: number | null;
+    dia_programado?: number | null;
   }>;
 }
 
@@ -1574,6 +1578,10 @@ export class IngresoTransaccionesPage implements OnInit {
             primera_cuota_pagada:
               this.isCuotasMixtasActive && Boolean(group.controls.primera_cuota_pagada.value),
             nota: group.controls.nota.value?.trim() || null,
+            ...aPeriodicidad(
+              group.controls.tipo_programacion.value,
+              group.controls.dia_programado.value,
+            ),
           }))
       : [];
     const hasAdditionalParticipants = participantesDetalle.length > 0;
@@ -1647,6 +1655,11 @@ export class IngresoTransaccionesPage implements OnInit {
       this.isCuotasMixtasActive && titularDetalleGroup?.controls.primera_cuota_pagada.value,
     );
 
+    const periodicidadTitular = aPeriodicidad(
+      titularDetalleGroup?.controls.tipo_programacion.value ?? 'ninguna',
+      titularDetalleGroup?.controls.dia_programado.value,
+    );
+
     const payload: CreateTransaccionPayload = {
       fecha: normalizedFecha,
       monto: montoTotal,
@@ -1668,6 +1681,8 @@ export class IngresoTransaccionesPage implements OnInit {
       titular_primera_cuota_pagada: titularPrimeraCuotaPagada,
       cantidad_cuotas_titular: cantidadCuotasTitularPayload,
       cuotas_titular: cuotasTitularPayload,
+      id_tipo_periodicidad_titular: periodicidadTitular.id_tipo_periodicidad,
+      dia_programado_titular: periodicidadTitular.dia_programado,
     };
 
     if (formValue.id_subcategoria !== null) {
@@ -1697,11 +1712,15 @@ export class IngresoTransaccionesPage implements OnInit {
           id_metodo_pago?: number;
           primera_cuota_pagada?: boolean;
           nota?: string;
+          id_tipo_periodicidad: number | null;
+          dia_programado: number | null;
         } = {
           id_participante: detalle.id_participante as number,
           monto: Number(detalle.monto),
           cantidad_cuotas: Number(detalle.cantidad_cuotas),
           cuotas: detalle.cuotas,
+          id_tipo_periodicidad: detalle.id_tipo_periodicidad,
+          dia_programado: detalle.dia_programado,
         };
         // Sin nota no se envia: el backend la guarda como null.
         if (detalle.nota) {
